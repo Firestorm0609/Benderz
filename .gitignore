@@ -1,0 +1,6 @@
+.venv*/
+.wrangler/
+build/
+out/naruto_*
+__pycache__/
+*.pyc

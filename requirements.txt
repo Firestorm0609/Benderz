@@ -1,0 +1,4 @@
+aseprite==0.1.1
+aseprite-reader==1.1.0
+numpy==2.5.5
+pillow==13.0.0

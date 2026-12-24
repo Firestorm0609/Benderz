@@ -1,0 +1,277 @@
+{
+  "file": "out/naruto_vs_yugi_ch1.aseprite",
+  "checks": {
+    "parser1 (mattt/aseprite-py) opens file": {
+      "pass": true,
+      "detail": "1310 frames, 180x320"
+    },
+    "dimensions 180x320": {
+      "pass": true,
+      "detail": null
+    },
+    "1310 frames": {
+      "pass": true,
+      "detail": "1310"
+    },
+    "every frame duration is 42 ms": {
+      "pass": true,
+      "detail": "1310 durations checked, total 55020 ms (55.02 s)"
+    },
+    "12 layers with expected names and order": {
+      "pass": true,
+      "detail": "['arena_bg', 'world_split', 'back_fx', 'ground_fx', 'clones_main', 'yugi', 'dark_magician', 'naruto', 'magic_fx', 'smoke_front', 'hit_fx', 'titles_hud']"
+    },
+    "exactly one tag": {
+      "pass": true,
+      "detail": "[{'name': 'Chapter 1 - Naruto vs Yugi', 'from': 0, 'to': 1309, 'direction': 0, 'repeat': 0, 'color': (255, 180, 40)}]"
+    },
+    "tag is forward from 0 to 1309": {
+      "pass": true,
+      "detail": "name='Chapter 1 - Naruto vs Yugi', direction=0, range=0..1309, repeat=0"
+    },
+    "all linked cels point to valid earlier frames": {
+      "pass": true,
+      "detail": "911 linked cels, 0 bad"
+    },
+    "linked cels form a continuous inheritance chain": {
+      "pass": true,
+      "detail": "0 discontinuous links (target, expected latest full cel): []"
+    },
+    "every frame composites fully opaque": {
+      "pass": true,
+      "detail": "non-opaque frames: []"
+    },
+    "no empty frames": {
+      "pass": true,
+      "detail": "empty frames: []"
+    },
+    "unique colours fit an 8-bit GIF palette": {
+      "pass": true,
+      "detail": "112 unique RGB colours across all frames"
+    },
+    "52 scheduled hits all have impact frames": {
+      "pass": true,
+      "detail": "52 hits; bad=[]"
+    },
+    "full-frame flashes occur only on the 52 hit frames": {
+      "pass": true,
+      "detail": "52 flash frames, 52 scheduled hits"
+    },
+    "generator layer canvases match parsed cels exactly": {
+      "pass": true,
+      "detail": "31 layer canvases compared, 0 mismatches"
+    },
+    "parser2 (aseprite-reader) opens and reports the same structure": {
+      "pass": true,
+      "detail": "1310 frames, 12 layers, tag=[{'name': 'Chapter 1 - Naruto vs Yugi', 'from': 0, 'to': 1309, 'direction': 0, 'repeat': 0}]"
+    },
+    "parser2 rendered frames match parser1 composites": {
+      "pass": true,
+      "detail": "f0:match, f800:match, f806:match, f1050:match, f1085:match; skipped linked-cel frames [1309]"
+    },
+    "preview GIF has 1310 frames at 180x320": {
+      "pass": true,
+      "detail": "1310"
+    },
+    "preview GIF loops and totals 55.02 s": {
+      "pass": true,
+      "detail": "loop=0, total=55020 ms, frame values=[40, 50] ms"
+    },
+    "preview GIF endpoints match the aseprite composites": {
+      "pass": true,
+      "detail": "first=True, last=True"
+    },
+    "contact sheet PNG exists and is 1136x2218": {
+      "pass": true,
+      "detail": "(1136, 2218)"
+    }
+  },
+  "details": {
+    "spec": {
+      "width": 180,
+      "height": 320,
+      "frames": 1310,
+      "frame_duration_ms_set": [
+        42
+      ],
+      "total_ms": 55020,
+      "layers": [
+        "arena_bg",
+        "world_split",
+        "back_fx",
+        "ground_fx",
+        "clones_main",
+        "yugi",
+        "dark_magician",
+        "naruto",
+        "magic_fx",
+        "smoke_front",
+        "hit_fx",
+        "titles_hud"
+      ],
+      "tags": [
+        {
+          "name": "Chapter 1 - Naruto vs Yugi",
+          "from": 0,
+          "to": 1309,
+          "direction": 0,
+          "repeat": 0,
+          "color": [
+            255,
+            180,
+            40
+          ]
+        }
+      ],
+      "palette_entries": 122,
+      "file_bytes": 11529663,
+      "aseprite_deprecated_speed": 42,
+      "flags": 1,
+      "color_mode": "32"
+    },
+    "unique_rgb_colors": 112,
+    "hits": {
+      "count": 52,
+      "frames": [
+        396,
+        520,
+        532,
+        544,
+        556,
+        568,
+        580,
+        592,
+        604,
+        616,
+        628,
+        640,
+        652,
+        664,
+        676,
+        688,
+        700,
+        714,
+        800,
+        882,
+        1050,
+        1056,
+        1059,
+        1062,
+        1065,
+        1068,
+        1071,
+        1074,
+        1077,
+        1080,
+        1083,
+        1086,
+        1089,
+        1092,
+        1095,
+        1098,
+        1101,
+        1104,
+        1107,
+        1110,
+        1113,
+        1116,
+        1119,
+        1122,
+        1125,
+        1128,
+        1131,
+        1134,
+        1137,
+        1140,
+        1143,
+        1228
+      ]
+    },
+    "hit_fx_nonempty_frames": 156,
+    "parser2": {
+      "available": true,
+      "header": {
+        "width": 180,
+        "height": 320,
+        "frames": 1310,
+        "color_depth": 32,
+        "speed": 42
+      },
+      "layers": [
+        "arena_bg",
+        "world_split",
+        "back_fx",
+        "ground_fx",
+        "clones_main",
+        "yugi",
+        "dark_magician",
+        "naruto",
+        "magic_fx",
+        "smoke_front",
+        "hit_fx",
+        "titles_hud"
+      ],
+      "tags": [
+        {
+          "name": "Chapter 1 - Naruto vs Yugi",
+          "from": 0,
+          "to": 1309,
+          "direction": 0,
+          "repeat": 0
+        }
+      ],
+      "render_comparison": {
+        "0": {
+          "png": "build/parser2_f0000.png",
+          "matches_mattt_composite": true
+        },
+        "800": {
+          "png": "build/parser2_f0800.png",
+          "matches_mattt_composite": true
+        },
+        "806": {
+          "png": "build/parser2_f0806.png",
+          "matches_mattt_composite": true
+        },
+        "1050": {
+          "png": "build/parser2_f1050.png",
+          "matches_mattt_composite": true
+        },
+        "1085": {
+          "png": "build/parser2_f1085.png",
+          "matches_mattt_composite": true
+        }
+      },
+      "render_skipped_linked_cel_frames": [
+        1309
+      ],
+      "render_skip_reason": "aseprite_reader: NotImplementedError('Linked cel rendering is not implemented.')"
+    },
+    "gif": {
+      "frames": 1310,
+      "size": [
+        180,
+        320
+      ],
+      "loop": 0,
+      "total_ms": 55020,
+      "duration_values_ms": [
+        40,
+        50
+      ],
+      "bytes": 13551245,
+      "first_frame_matches": true,
+      "last_frame_matches": true
+    },
+    "contact_sheet": {
+      "size": [
+        1136,
+        2218
+      ],
+      "mode": "RGB",
+      "bytes": 403854
+    }
+  },
+  "elapsed_seconds": 9.55,
+  "all_passed": true
+}
