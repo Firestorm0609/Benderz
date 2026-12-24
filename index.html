@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Benderz - 1v1 Element Fighter</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <span class="logo">BENDERZ</span>
+    <span class="tag">1 V 1 ELEMENT FIGHTER / TOUCH OR KEYBOARD</span>
+  </header>
+
+  <div class="stage">
+    <canvas id="game" width="640" height="360" aria-label="Benderz fight screen. Pick 2 players, VS CPU or training, pick an element for each fighter, then fight or practice."></canvas>
+  </div>
+
+  <div class="touchbar" id="touchbar" hidden>
+    <div class="tgrid" aria-label="Touch gestures">
+      <span class="tg"><b>TAP</b> Jab</span>
+      <span class="tg"><b>TAP 3 TIMES</b> 3-hit combo</span>
+      <span class="tg"><b>SWIPE UP</b> Jump</span>
+      <span class="tg"><b>SWIPE UP-DIAGONAL</b> Rising punch</span>
+      <span class="tg"><b>SWIPE FORWARD</b> Dash punch</span>
+      <span class="tg"><b>SWIPE DOWN</b> Low kick</span>
+      <span class="tg"><b>SWIPE DOWN-DIAGONAL</b> Overhead punch</span>
+      <span class="tg"><b>SWIPE BACK</b> Leap back</span>
+      <span class="tg"><b>HOLD STILL + SLIDE</b> Walk</span>
+      <span class="tg"><b>2-FINGER HOLD</b> Block</span>
+      <span class="tg"><b>2-FINGER TAP</b> Burst</span>
+      <span class="tg"><b>2-FINGER SWIPE UP</b> Wall</span>
+      <span class="tg"><b>2-FINGER SWIPE DOWN</b> Smash</span>
+      <span class="tg"><b>2-FINGER SWIPE AT FOE</b> Blast</span>
+    </div>
+    <button class="tbtn" type="button" id="helpBtn" aria-label="How to play">? MOVES</button>
+    <button class="tbtn" type="button" id="fullBtn" aria-label="Full screen" hidden>FULL SCREEN</button>
+    <button class="tbtn" type="button" id="pauseBtn" aria-label="Pause or resume">II PAUSE</button>
+    <p class="thint tnames" id="tnames0">-</p>
+    <p class="thint tnames" id="tnames1" hidden>-</p>
+    <p class="thint tsplit" id="tsplit" hidden>2 PLAYERS: P1 gestures go on the LEFT half of the fight. P2 gestures go on the RIGHT half.</p>
+    <p class="thint" id="tdiag">UP-DIAGONAL = swipe up and toward the foe at once. DOWN-DIAGONAL = swipe down and toward the foe at once. Swipe back, at any angle, = leap back. To walk, hold your finger still first, then slide. A swipe must start at once.</p>
+  </div>
+
+  <section class="legend" aria-label="Controls">
+    <div class="ctl" id="ctl1">
+      <div class="ctl-head"><span class="pid p1">P1</span><span class="ename" id="p1name">FIRE</span></div>
+      <div class="row"><kbd>A</kbd><kbd>D</kbd> Move <span class="sep">/</span> <kbd>W</kbd> Jump <span class="sep">/</span> <kbd>S</kbd> Block <span class="sep">/</span> <kbd>F</kbd> Jab <span class="muted">(3 taps = combo: rising, dash)</span></div>
+      <div class="row"><kbd>G</kbd> Blast: <b id="p1blast">FIREBALL</b> <span class="sep">/</span> <kbd>H</kbd> Smash: <b id="p1smash">BLAZE FIST</b></div>
+      <div class="row"><kbd>S</kbd>+<kbd>G</kbd> Wall: <b id="p1wall">FLAME WALL</b> <span class="sep">/</span> <kbd>S</kbd>+<kbd>H</kbd> Burst: <b id="p1burst">FIRE PILLAR</b></div>
+    </div>
+    <div class="ctl" id="ctl2">
+      <div class="ctl-head"><span class="pid p2" id="p2tag">P2</span><span class="ename" id="p2name">WATER</span></div>
+      <div id="p2rows">
+        <div class="row"><kbd>&#8592;</kbd><kbd>&#8594;</kbd> Move <span class="sep">/</span> <kbd>&#8593;</kbd> Jump <span class="sep">/</span> <kbd>&#8595;</kbd> Block <span class="sep">/</span> <kbd>K</kbd> Jab <span class="muted">(3 taps = combo: rising, dash)</span></div>
+        <div class="row"><kbd>L</kbd> Blast: <b id="p2blast">WATER JET</b> <span class="sep">/</span> <kbd>;</kbd> Smash: <b id="p2smash">TIDE SLASH</b></div>
+        <div class="row"><kbd>&#8595;</kbd>+<kbd>L</kbd> Wall: <b id="p2wall">TIDE WAVE</b> <span class="sep">/</span> <kbd>&#8595;</kbd>+<kbd>;</kbd> Burst: <b id="p2burst">WATER SPOUT</b></div>
+      </div>
+      <p class="cpu-note" id="p2cpu" hidden>The computer controls this fighter. It walks, jumps, blocks, combos and uses Blast: <b id="p2blastc">-</b>, Wall: <b id="p2wallc">-</b>, Burst: <b id="p2burstc">-</b> and Smash: <b id="p2smashc">-</b> on its own. Pick its element with &#8592;/&#8594; or by clicking its card.</p>
+      <p class="cpu-note" id="p2train" hidden>Training: a straw dummy stands on the right. It stays still and does not fight back. Practice every move; the screen shows your combo, damage and best run. It has no health bar and there is no timer. Press <kbd>P</kbd> or <kbd>Esc</kbd> (or <kbd>II PAUSE</kbd> on touch) to leave.</p>
+    </div>
+  </section>
+
+  <p class="foot">
+    Pick a card for each fighter, then press <kbd>Enter</kbd> or <kbd>START FIGHT</kbd>.
+    On the pick screen use <kbd>A</kbd><kbd>D</kbd> for P1 and <kbd>&#8592;</kbd><kbd>&#8594;</kbd> for P2 or the CPU.
+    Press <kbd>Tab</kbd> (or click <kbd>2 PLAYERS</kbd>, <kbd>VS CPU</kbd> or <kbd>TRAINING</kbd> at the top of the pick screen) to switch mode. <kbd>TRAINING</kbd> puts a straw dummy on the right: it does not move or fight back, and you can practice every move and combo on it. The screen shows your combo, damage and best run, with no timer and no knock out.
+    On a phone or tablet there are no move buttons: tap the cards and buttons on the fight screen, then use finger gestures in the fight. One finger: tap = jab, swipe up = jump, swipe up-diagonal (up and toward the foe at once) = rising punch, swipe forward = dash punch, swipe down = low kick, swipe down-diagonal (down and toward the foe at once) = overhead punch, swipe back (away from the foe, at any angle) = leap back, hold still and then slide left or right = walk. Two fingers together: hold = block, tap = burst, swipe up = wall, swipe down = smash, swipe toward the opponent = blast. The ? MOVES button on the fight screen shows the gesture guide, in the pick screen and in a fight.
+    In a fight: <kbd>P</kbd> pause, <kbd>Esc</kbd> pause or back. Both players share one keyboard.
+    Blast, Wall, Burst and Smash change with your element.
+  </p>
+</main>
+<script src="assets/atlas.js"></script>
+<script src="fight.js"></script>
+</body>
+</html>
