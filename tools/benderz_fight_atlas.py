@@ -79,7 +79,7 @@ def build() -> None:
         accent = HD.ACCENT[element]
         hd_frames = []
         for i in range(n):
-            frame = HD.hd_cell(HD.crop_cell(doc.layer_rgba(i, 0)), fx_colours, accent)
+            frame = HD.crop_cell(doc.layer_rgba(i, 0)).repeat(HD.HD_SCALE, 0).repeat(HD.HD_SCALE, 1)   # full colour, crisp pixels
             if frame.shape != (HD.CELL_H, HD.CELL_W, 4):
                 raise SystemExit(f"{element} frame {i}: bad HD cell shape {frame.shape}")
             hd_frames.append(frame)

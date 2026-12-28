@@ -105,7 +105,7 @@ def hd_cell(cell: np.ndarray, fx_colours, accent) -> np.ndarray:
     fx[is_fx, 3] = 255
 
     # --- body: shadow silhouette with a thin element-colour rim ---
-    a0 = np.zeros((h, w), np.float32)        # the body is drawn live by fight/shadow.js
+    a0 = is_body.astype(np.float32)
     # soft edge only: the blurred mask of the crisp upscaled blocks, tightened so the
     # core of every pixel stays solid and only the outer step turns into a smooth slope
     b_a = np.clip(_blur(_repeat(a0, s), p["aa"]) * 1.35 - 0.18, 0, 1)
