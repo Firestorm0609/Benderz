@@ -279,15 +279,16 @@ KICK_BOOT = [
     ".dddddd.",
 ]
 BOOT_AX, BOOT_AY = 2, 2
-# Leg bone lengths in pack pixels, hip to knee and knee to ankle. They match the idle
-# figure (the trousers run from the hip line at y 70 to the knee, then a short shin and
-# the foot). Every kick uses these lengths, so no leg is longer than the body allows.
-THIGH, SHIN = 7.0, 6.5
-HIP_F, HIP_B = (77.0, 70.0), (61.0, 70.0)   # front and back hip joints, facing right
-GROUND_ANKLE = 78.5                          # ankle height when the foot stands on the ground
+# Leg bone lengths in pack pixels, hip to knee and knee to ankle. The idle stance is wide
+# and low, so its legs are long: these lengths let a fighter stand up on one leg.
+THIGH, SHIN = 9.0, 9.0
+HIP_Y = 68                  # hip joints at idle height, just under the sash
+WAIST_X = 64                # middle of the idle waist
+GROUND_ANKLE = 79.0         # ankle height when the foot stands on the ground (sole on row 81)
 
 
-def _kick_limb(px: np.ndarray, x0: float, y0: float, x1: float, y1: float, r0: float, r1: float) -> None:
+def _kick_limb(px: np.ndarray, x0: float, y0: float, x1: float, y1: float, r0: float, r1: float,
+               far: bool = False) -> None:
     """Tapered leg segment in the pack trouser colours, with a dark outline and light top edge."""
     dx, dy = x1 - x0, y1 - y0
     ln2 = dx * dx + dy * dy or 1.0
@@ -308,7 +309,7 @@ def _kick_limb(px: np.ndarray, x0: float, y0: float, x1: float, y1: float, r0: f
                 ch = "d"                       # outline
             else:
                 k = -((x - cx) * (-dy) + (y - cy) * dx) / (ln * max(r, 0.8))   # +1 top, -1 bottom
-                ch = "H" if k > 0.3 else ("g" if k < -0.35 else "h")
+                ch = "H" if k > 0.3 and not far else ("g" if k < -0.35 and not far else "h")
             r0c, g0c, b0c = COL[ch]
             px[y, x] = (r0c, g0c, b0c, 255)
 
@@ -332,180 +333,197 @@ def _boot(px: np.ndarray, ax: float, ay: float, rot: float = 0) -> None:
             px[y, x] = (rr, gg, bb, 255)
 
 
-def _leg(px: np.ndarray, hip: tuple[float, float], ankle: tuple[float, float], bend: int = 1,
-         boot: float = 0) -> None:
-    """One leg from the hip to an ankle target, knee bent to the side set by bend (+1 or -1).
-    The ankle stops at the bone reach (THIGH + SHIN), so a leg can never overextend."""
+def _polar(start: tuple[float, float], length: float, deg: float) -> tuple[float, float]:
+    """The point length away from start. 0 degrees is straight down, 90 is toward the foe."""
+    r = math.radians(deg)
+    return start[0] + length * math.sin(r), start[1] + length * math.cos(r)
+
+
+def _draw_leg(px: np.ndarray, hip, knee, ankle, boot: float, far: bool = False) -> None:
+    _kick_limb(px, hip[0], hip[1], knee[0], knee[1], 3.2, 2.5, far)     # thigh
+    _kick_limb(px, knee[0], knee[1], ankle[0], ankle[1], 2.5, 1.8, far) # shin
+    _boot(px, ankle[0], ankle[1], boot)
+
+
+def _support_knee(hip, ankle, facing: int):
+    """Two-bone IK for the standing leg: the knee always bends the way the fighter faces."""
     dx, dy = ankle[0] - hip[0], ankle[1] - hip[1]
     d0 = math.hypot(dx, dy) or 1.0
     d = min(d0, (THIGH + SHIN) * 0.995)
     ux, uy = dx / d0, dy / d0
-    ax, ay = hip[0] + ux * d, hip[1] + uy * d
+    ankle = (hip[0] + ux * d, hip[1] + uy * d)
     a = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d)
     h = math.sqrt(max(0.0, THIGH * THIGH - a * a))
-    kx, ky = hip[0] + ux * a - uy * h * bend, hip[1] + uy * a + ux * h * bend
-    _kick_limb(px, hip[0], hip[1], kx, ky, 3.6, 2.9)   # thigh
-    _kick_limb(px, kx, ky, ax, ay, 2.9, 2.1)           # shin
-    _boot(px, ax, ay, boot)
+    kx, ky = hip[0] + ux * a + uy * h * facing, hip[1] + uy * a - ux * h * facing
+    return (kx, ky), ankle
 
 
-def _kick_body(clean: dict, dx: float = 0, dy: float = 0, lift: float = 0, flip: bool = False) -> np.ndarray:
-    """Idle head, arms, torso and the top of the trousers, with the pack legs cut off at the hip line.
-    flip turns the body to a back view (the fighter faces away). dx moves it forward/back,
-    dy down (crouch) and lift up (jump)."""
-    px = clean[("idle", 0)].copy()
-    px[72:100, :] = 0                       # pack legs from the hip line down
+def _upper_body(clean: dict, dx: int, dy: int, lean: float, flip: bool) -> np.ndarray:
+    """Idle head, arms and torso down to the sash. lean shears the top of the body by that many
+    pixels (negative = away from the foe); dx and dy move the whole upper body."""
+    src = clean[("idle", 0)].copy()
+    src[66:100, :] = 0                      # drop the wide idle hips and legs
     if flip:
-        px = px[:, ::-1].copy()
-    sx, sy = int(round(dx)), int(round(dy - lift))
-    if sx or sy:
-        rows = px[0:73].copy()
-        px[0:100] = 0
-        ys0, ys1 = max(0, sy), min(100, 73 + sy)
-        xs0, xs1 = max(0, sx), min(126, 126 + sx)
-        px[ys0:ys1, xs0:xs1] = rows[ys0 - sy:ys1 - sy, xs0 - sx:xs1 - sx]
+        src = src[:, ::-1]
+    out = np.zeros_like(src)
+    top = 43
+    for y in range(top, 66):
+        sx = dx + int(math.floor(lean * (65 - y) / (65 - top) + 0.5))
+        for x in np.nonzero(src[y, :, 3])[0]:
+            out[y + dy, x + sx] = src[y, x]
+    return out
+
+
+def _pose(clean: dict, kick: tuple, support=None, other=None, dx: int = 0, rise: int = 0,
+          lean: float = 0, flip: bool = False) -> np.ndarray:
+    """One kick frame.
+    kick    (thigh angle, shin angle, boot turn) of the kicking leg, angles as in _polar.
+    support ankle x of the standing leg; its foot is planted on the ground.
+    other   (thigh, shin, boot) of the second leg in a jump, instead of support.
+    rise    pixels the hips move up from idle height (negative = crouch, large = airborne)."""
+    hip_y = HIP_Y - rise
+    mid = (125 - WAIST_X if flip else WAIST_X) + dx
+    hip_k, hip_s = (mid + 3, hip_y), (mid - 3, hip_y)
+    facing = -1 if flip else 1
+    px = np.zeros_like(clean[("idle", 0)])
+
+    # Far leg first, so the pelvis and the kicking leg sit over it.
+    if other is None:
+        knee, ankle = _support_knee(hip_s, (support, GROUND_ANKLE), facing)
+        _draw_leg(px, hip_s, knee, ankle, 180 if flip else 0, far=True)
+    else:
+        knee = _polar(hip_s, THIGH, other[0])
+        _draw_leg(px, hip_s, knee, _polar(knee, SHIN, other[1]), other[2], far=True)
+
+    _kick_limb(px, hip_s[0], hip_y - 0.5, hip_k[0], hip_y - 0.5, 3.4, 3.4)   # pelvis
+    body = _upper_body(clean, dx, -rise, lean, flip)
+    solid = body[:, :, 3] > 0
+    px[solid] = body[solid]
+
+    knee = _polar(hip_k, THIGH, kick[0])
+    ankle = _polar(knee, SHIN, kick[1])
+    if ankle[1] > GROUND_ANKLE:             # the kicking foot never goes through the floor
+        knee, ankle = _support_knee(hip_k, (ankle[0], GROUND_ANKLE), facing)
+    _draw_leg(px, hip_k, knee, ankle, kick[2] if ankle[1] < GROUND_ANKLE else 0)
+
+    # Sash knot and a short hanging flap cover the joint between torso and legs.
+    for row, (lo, hi) in enumerate([(-4, 4), (-4, 4), (-2, 2), (-2, 1), (-1, 1), (-1, 0)]):
+        for x in range(mid + lo, mid + hi + 1):
+            ch = "M" if x < mid + hi - 1 and row > 0 else "m"
+            rr, gg, bb = COL[ch]
+            px[hip_y - 2 + row, x] = (rr, gg, bb, 255)
     return px
 
 
-def _pose(clean: dict, legs: list, dx: float = 0, dy: float = 0, lift: float = 0,
-          flip: bool = False) -> np.ndarray:
-    """One kick frame. legs: [(side, ankle target, bend, boot turn), ...] with side 'f' for the
-    front hip and 'b' for the back hip (in the flipped back view 'b' is the hip near the foe).
-    Ankle targets are in cell pixels as drawn, so a grounded foot stands at y GROUND_ANKLE."""
-    px = _kick_body(clean, dx, dy, lift, flip)
-    ox, oy = int(round(dx)), int(round(dy - lift))
-
-    def hip(side) -> tuple[float, float]:
-        if isinstance(side, tuple):            # explicit hip joint, in unshifted cell pixels
-            hx, hy = side
-        else:
-            hx, hy = HIP_F if side == "f" else HIP_B
-            if flip:
-                hx = 125 - hx
-        return (hx + ox, hy + oy)
-
-    for side, ankle, bend, boot in legs:
-        _leg(px, hip(side), ankle, bend, boot)
-    return px
-
-
-# Each kick has 5 frames: ready, strike, hit (key, frame 2), retract, recover.
-# Ankle targets are cell pixels; the rig keeps every leg at THIGH + SHIN or shorter.
+# Each kick has 5 frames: chamber, extend, hit (key, frame 2), retract, set down.
 
 def kick_low_frames(clean: dict) -> list[np.ndarray]:
     """LOW KICK: the front leg snaps out low in front, at shin height."""
-    s = ("b", (59, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [s, ("f", (84, 74), -1, 30)]),
-        _pose(clean, [s, ("f", (89, 75.5), -1, 15)], dx=-1),
-        _pose(clean, [s, ("f", (93, 76), -1, 5)], dx=-1),
-        _pose(clean, [s, ("f", (89, 76.5), -1, 10)], dx=-1),
-        _pose(clean, [s, ("f", (84, 76), -1, 25)]),
+        _pose(clean, (45, -10, 20), 60, rise=3),
+        _pose(clean, (48, 35, 10), 59, rise=3, lean=-1),
+        _pose(clean, (50, 52, 0), 59, rise=3, lean=-2),
+        _pose(clean, (46, 30, 10), 59, rise=3, lean=-1),
+        _pose(clean, (35, -5, 15), 60, rise=2),
     ]
 
 
 def kick_high_frames(clean: dict) -> list[np.ndarray]:
     """HIGH KICK: the front leg swings up to head height, the body leans back to balance."""
-    s = ("b", (58, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [s, ("f", (84, 68), -1, 70)]),
-        _pose(clean, [s, ("f", (85, 60), -1, -55)], dx=-2),
-        _pose(clean, [s, ("f", (92, 54), -1, -50)], dx=-2),
-        _pose(clean, [s, ("f", (83, 60), -1, -25)], dx=-1),
-        _pose(clean, [s, ("f", (82, 72), -1, 60)]),
+        _pose(clean, (95, 10, 40), 61, rise=4, lean=-2),
+        _pose(clean, (120, 100, -35), 60, rise=5, lean=-5),
+        _pose(clean, (132, 132, -55), 60, rise=5, lean=-7),
+        _pose(clean, (115, 85, -30), 60, rise=5, lean=-4),
+        _pose(clean, (60, -15, 25), 60, rise=3, lean=-1),
     ]
 
 
 def kick_front_frames(clean: dict) -> list[np.ndarray]:
     """FRONT KICK: a straight snap kick forward at waist height."""
-    s = ("b", (58.5, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [s, ("f", (83, 73), -1, 50)]),
-        _pose(clean, [s, ("f", (90, 69.5), -1, 5)], dx=-1),
-        _pose(clean, [s, ("f", (93, 68), -1, 0)], dx=-1),
-        _pose(clean, [s, ("f", (87, 71), -1, 25)], dx=-1),
-        _pose(clean, [s, ("f", (83, 76), -1, 40)]),
+        _pose(clean, (90, -15, 25), 61, rise=4, lean=-1),
+        _pose(clean, (92, 65, 0), 60, rise=5, lean=-3),
+        _pose(clean, (93, 93, -15), 60, rise=5, lean=-4),
+        _pose(clean, (90, 40, 5), 60, rise=5, lean=-2),
+        _pose(clean, (50, -15, 20), 60, rise=3),
     ]
 
 
 def kick_knee_frames(clean: dict) -> list[np.ndarray]:
     """KNEE KICK: a quick close knee from the front leg, the boot tucked under."""
-    s = ("b", (59.5, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [s, ("f", (81, 74), -1, 80)]),
-        _pose(clean, [s, ("f", (85, 72), -1, 85)], dx=1),
-        _pose(clean, [s, ("f", (88, 72.5), -1, 90)], dx=1),
-        _pose(clean, [s, ("f", (84, 73.5), -1, 85)], dx=1),
-        _pose(clean, [s, ("f", (82, 76), -1, 70)]),
+        _pose(clean, (50, -20, 45), 61, rise=3),
+        _pose(clean, (78, -35, 55), 61, dx=1, rise=4, lean=-1),
+        _pose(clean, (95, -35, 60), 62, dx=2, rise=4, lean=-2),
+        _pose(clean, (75, -30, 50), 61, dx=1, rise=4, lean=-1),
+        _pose(clean, (40, -15, 25), 60, rise=2),
     ]
 
 
 def kick_highknee_frames(clean: dict) -> list[np.ndarray]:
     """HIGH KNEE KICK: the knee drives up to chest height, the boot tucked under."""
-    s = ("b", (60, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [s, ("f", (80, 73), -1, 85)]),
-        _pose(clean, [s, ("f", (82, 71), -1, 90)], dx=-1),
-        _pose(clean, [s, ("f", (85, 68), -1, 95)], dx=-1),
-        _pose(clean, [s, ("f", (82, 71.5), -1, 90)], dx=-1),
-        _pose(clean, [s, ("f", (81, 76), -1, 70)]),
+        _pose(clean, (70, -20, 45), 61, rise=3),
+        _pose(clean, (105, -20, 55), 61, dx=1, rise=5, lean=-2),
+        _pose(clean, (128, -15, 60), 62, dx=2, rise=6, lean=-3),
+        _pose(clean, (100, -20, 50), 61, dx=1, rise=5, lean=-2),
+        _pose(clean, (45, -15, 25), 60, rise=2),
     ]
 
 
 def kick_sweep_frames(clean: dict) -> list[np.ndarray]:
     """SWEEP KICK: a deep crouch, the front leg sweeps low along the ground in front."""
     return [
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (84, 75.5), -1, 20)], dx=-1, dy=1),
-        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (90, 77.5), -1, 5)], dx=-2, dy=3),
-        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (96, 78), -1, 0)], dx=-2, dy=3),
-        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (90, 78), -1, 5)], dx=-1, dy=2),
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (84, 76.5), -1, 20)]),
+        _pose(clean, (70, 0, 10), 58, rise=-2, lean=1),
+        _pose(clean, (68, 68, 0), 57, rise=-5, lean=2),
+        _pose(clean, (64, 77, 0), 57, rise=-5, lean=3),
+        _pose(clean, (68, 68, 0), 58, rise=-4, lean=2),
+        _pose(clean, (60, 5, 10), 59, rise=-1),
     ]
 
 
 def kick_back_frames(clean: dict) -> list[np.ndarray]:
     """BACK KICK: the fighter turns away and drives the heel back at the foe."""
-    k, s = (77, 70), (57, 70)                    # kicking hip at the foe side, support hip behind it
-    sup = (s, (52, GROUND_ANKLE), 1, 0)
     return [
-        _pose(clean, [sup, (k, (85, 73), -1, 120)], flip=True),
-        _pose(clean, [sup, (k, (91, 69), -1, 100)], dx=1, flip=True),
-        _pose(clean, [sup, (k, (95, 66), -1, 95)], dx=1, flip=True),
-        _pose(clean, [sup, (k, (89, 70), -1, 100)], dx=1, flip=True),
-        _pose(clean, [sup, (k, (84, 73), -1, 115)], flip=True),
+        _pose(clean, (-30, 70, 100), 59, rise=4, lean=-2, flip=True),
+        _pose(clean, (55, 90, 95), 58, rise=5, lean=-5, flip=True),
+        _pose(clean, (100, 100, 85), 58, rise=5, lean=-7, flip=True),
+        _pose(clean, (65, 90, 95), 58, rise=5, lean=-4, flip=True),
+        _pose(clean, (-10, 50, 110), 60, rise=3, lean=-1, flip=True),
     ]
 
 
 def kick_frontjump_frames(clean: dict) -> list[np.ndarray]:
     """FRONT JUMP KICK: a jump forward with the front leg extended in the air."""
     return [
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)], dy=2),
-        _pose(clean, [("b", (64, 68), -1, 110), ("f", (84, 70), -1, 60)], lift=6),
-        _pose(clean, [("b", (65, 64), -1, 110), ("f", (95, 62), -1, -10)], dx=1, lift=10),
-        _pose(clean, [("b", (64, 69), -1, 110), ("f", (89, 69), -1, 15)], dx=1, lift=6),
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76.5), -1, 40)], dy=1),
+        _pose(clean, (50, -10, 20), 59, rise=-2, lean=2),
+        _pose(clean, (90, -10, 30), other=(40, -60, 70), rise=9),
+        _pose(clean, (96, 96, -10), other=(55, -70, 75), dx=1, rise=12, lean=-4),
+        _pose(clean, (85, 45, 10), other=(35, -45, 60), dx=1, rise=8, lean=-2),
+        _pose(clean, (35, -10, 0), 59, rise=-1, lean=1),
     ]
 
 
 def kick_shortjump_frames(clean: dict) -> list[np.ndarray]:
     """SHORT JUMP KICK: a small hop with a quick snap kick forward."""
     return [
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)], dy=1),
-        _pose(clean, [("b", (63, 70), -1, 105), ("f", (88, 70.5), -1, 30)], lift=4),
-        _pose(clean, [("b", (64, 70), -1, 105), ("f", (94, 70.5), -1, 5)], dx=1, lift=5),
-        _pose(clean, [("b", (63, 72), -1, 105), ("f", (88, 72.5), -1, 25)], dx=1, lift=3),
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)]),
+        _pose(clean, (45, -10, 20), 59, rise=-1, lean=1),
+        _pose(clean, (80, -5, 30), other=(30, -50, 60), rise=6),
+        _pose(clean, (85, 82, -10), other=(35, -55, 65), dx=1, rise=8, lean=-2),
+        _pose(clean, (75, 20, 15), other=(25, -40, 50), dx=1, rise=5, lean=-1),
+        _pose(clean, (35, -10, 0), 59),
     ]
 
 
 def kick_spinjump_frames(clean: dict) -> list[np.ndarray]:
     """SPINNING JUMP KICK: a jump with a half turn, the leg whips high across the front."""
     return [
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 50)], dy=2),
-        _pose(clean, [("f", (43, 68), 1, 100), ("b", (76, 68), -1, 120)], lift=7, flip=True),
-        _pose(clean, [("f", (45, 67), 1, 100), ("b", (82, 58), -1, -25)], lift=10, flip=True),
-        _pose(clean, [("f", (44, 70), 1, 100), ("b", (77, 65), -1, 20)], lift=7, flip=True),
-        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 50)]),
+        _pose(clean, (50, -10, 20), 59, rise=-2, lean=2),
+        _pose(clean, (50, 20, 60), other=(-35, 45, 150), rise=9, lean=-2, flip=True),
+        _pose(clean, (115, 115, 70), other=(-45, 50, 150), rise=12, lean=-6, flip=True),
+        _pose(clean, (80, 75, 80), other=(-30, 35, 140), rise=8, lean=-3, flip=True),
+        _pose(clean, (35, -10, 0), 59, rise=-1),
     ]
 
 
