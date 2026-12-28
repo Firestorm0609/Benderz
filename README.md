@@ -204,6 +204,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## Benderz fight screen
 
+The fighter bodies are now a live skeleton drawn by `fight/shadow.js` (edit `POSES` to change a move); the `fight/assets` sheets hold only element effects. GitHub Pages serves the `gh-pages` branch, a copy of `fight/` (update it with `git subtree push --prefix fight origin gh-pages`): https://firestorm0609.github.io/Benderz/
+
 A playable browser fight screen for Benderz: local 1v1, by keyboard or by touch gestures, with the four element fighters. Earth, fire, water and air are selectable; the base fighter is not, because it has no element moves. The arena, HUD, text and hit effects are drawn in code on a 640 × 360 logical canvas; the fighters are drawn as black shadows, each with a thin rim in its element colour, from HD sprite sheets packed from the finished `.aseprite` files. The canvas is backed at 1280 × 720 (2× logical pixels), and each fighter frame has 2× pixels too, so the HD pixels land 1:1 on the screen.
 
 | File | What it is |

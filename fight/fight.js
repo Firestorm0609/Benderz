@@ -1005,6 +1005,7 @@
   }
   function stepAnim(f, dt, ms, loop) {
     f.animT += dt * 1000;
+    f.ms = ms;
     let idx = Math.floor(f.animT / ms);
     if (loop) { idx %= f.animLen; f.animDone = false; }
     else if (idx >= f.animLen) { idx = f.animLen - 1; f.animDone = true; }
@@ -1709,20 +1710,19 @@
       ctx.fillStyle = grd;
       ctx.fillRect(f.x - 60, GROUND - 100 - f.z, 120, 110);
     }
-    const img = images[f.elKey];
-    if (!img || !img.complete || !img.naturalWidth) return;
-    // A solid white blink on the death frame and during the victory pose? No: keep pure sprites.
-    // Atlas cells are HD: cellW/cellH/pivotX/baseline are logical pixels, scale is source pixels
-    // per logical pixel (2). The sprite is drawn at logical size, so the HD pixels land 1:1.
-    const at = f.atlas, S = at.scale || 1;
-    const col = f.frame % at.cols, row = Math.floor(f.frame / at.cols);
+    // The body is the live skeleton (shadow.js); the sprite sheet now holds only element effects.
+    const info = f.atlas.anims[f.anim], count = info[1];
+    const u = f.animStart - info[0] + Math.min(f.animT / (f.ms || 100), f.anim === 'idle' || f.anim === 'run' ? Infinity : f.animLen - 1);
     ctx.save();
     ctx.translate(Math.round(f.x), Math.round(GROUND - f.z));
     ctx.scale(f.face, 1);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    const sx = col * at.cellW * S, sy = row * at.cellH * S;
-    ctx.drawImage(img, sx, sy, at.cellW * S, at.cellH * S, -at.pivotX, -at.baseline, at.cellW, at.cellH);
+    drawShadow(ctx, f.anim, u, count, f.el.accent);
+    const img = images[f.elKey];
+    if (/^m[1-4]$/.test(f.anim) && img && img.complete && img.naturalWidth) {
+      const at = f.atlas, S = at.scale || 1;
+      const col = f.frame % at.cols, row = Math.floor(f.frame / at.cols);
+      ctx.drawImage(img, col * at.cellW * S, row * at.cellH * S, at.cellW * S, at.cellH * S, -at.pivotX, -at.baseline, at.cellW, at.cellH);
+    }
     ctx.restore();
   }
 
@@ -2125,16 +2125,11 @@
       strokePx(ctx, r.x, r.y, r.w, r.h, 1, hov ? el.accent : '#2A3352');
     }
 
-    const img = images[key], atlas = A.elements[key], S = atlas.scale || 1;
-    if (img && img.complete && img.naturalWidth) {
-      const fr = atlas.anims.idle[0] + 3;
-      const col = fr % atlas.cols, row = Math.floor(fr / atlas.cols);
-      // The fighter figure (head to feet) of the idle frame, cut from the HD cell.
-      // Crop window in HD cell pixels (cell origin 34,24 logical) is the old pack crop 90,82.
-      const cropX = 90 - 34, cropY = 82 - 24, cropW = 92, cropH = 86;
-      ctx.drawImage(img, col * atlas.cellW * S + cropX * S, row * atlas.cellH * S + cropY * S, cropW * S, cropH * S,
-        r.x + r.w - cropW - 5, r.y + r.h - cropH - 1, cropW, cropH);
-    }
+    ctx.save();
+    ctx.translate(r.x + r.w - 38, r.y + r.h - 5);
+    ctx.scale(0.9, 0.9);
+    drawShadow(ctx, 'idle', 0, 10, el.accent);
+    ctx.restore();
     drawText(ctx, el.name, r.x + 8, r.y + 11, 2, selected ? el.light : '#E8ECF8', {
       gap: 0, shadow: '#05070E', shadowDx: 1, shadowDy: 1,
     });
