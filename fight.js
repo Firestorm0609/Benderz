@@ -11,6 +11,9 @@
   // Add ?touch=1 to the page address to try the touch gestures on a computer.
   const TOUCH = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]touch=1/.test(location.search);
   const W = 640, H = 360, GROUND = 304;
+  // The canvas backing store is SS times the logical 640x360 space, so the HD fighter cells
+  // (2 pixels per logical pixel) land 1:1 on the screen. Everything else draws in logical units.
+  const SS = 2;
   const MINX = 64, MAXX = 576, SEP = 46;
   const RUN_SPEED = 172, AIR_SPEED = 150, BACK_JUMP_VX = 190;
   const MAX_HP = 100, ROUND_TIME = 60;
@@ -67,6 +70,7 @@
     ';': ['00000', '00100', '00000', '00000', '00100', '00100', '01000'],
     '/': ['00001', '00001', '00010', '00100', '01000', '10000', '10000'],
     '+': ['00000', '00100', '00100', '11111', '00100', '00100', '00000'],
+    '=': ['00000', '00000', '11111', '00000', '11111', '00000', '00000'],
     '<': ['00010', '00100', '01000', '10000', '01000', '00100', '00010'],
     '>': ['01000', '00100', '00010', '00001', '00010', '00100', '01000'],
     ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
@@ -199,19 +203,32 @@
       { anim: 'attack2', dmg: 9,  r0: 4, r1: 104, kb: 28, ms: 70, hit: [2, 3], hitZ: 36, kind: 'combo', lunge: 90, lungeFrames: [1, 2] },
       { anim: 'attack3', dmg: 13, r0: 4, r1: 110, kb: 40, ms: 72, hit: [2, 4], hitZ: 36, kind: 'combo', lunge: 130, lungeFrames: [1, 2, 3] },
     ],
-    // Low kick: hits only a grounded foe (hitZ 8), so a jump clears it.
-    kick:  { anim: 'kick', dmg: 8,  r0: 4, r1: 104, kb: 26, ms: 78, hit: [1, 2], hitZ: 8,  kind: 'kick', lunge: 55, lungeFrames: [1] },
     // Overhead punch: the high strike comes down on the foe.
     over:  { anim: 'attack1', dmg: 10, r0: 4, r1: 108, kb: 30, ms: 68, hit: [3, 4], hitZ: 36, kind: 'over', lunge: 80, lungeFrames: [1, 2] },
+    // Shove: open-hand push. Almost no damage, but it throws the foe far away.
+    shove: { anim: 'attack1', dmg: 2, r0: 4, r1: 92, kb: 120, ms: 52, hit: [2, 3], hitZ: 36, kind: 'shove', lunge: 24, lungeFrames: [1] },
+    // The ten kicks: gesture-only (bottom half, one finger). Every kick uses the same leg
+    // rig in tools/benderz_extra.py, so all ten share one natural leg length.
+    // hop: a jump kick rises off the ground from hopFrame on (pixels per second).
+    // hitZ is the highest jump height the move can reach: low kicks and the sweep hit only a grounded foe.
+    high:      { anim: 'kick_high',      dmg: 12, r0: 4, r1: 108, kb: 40, ms: 74, hit: [2, 3], hitZ: 62, kind: 'high',      lunge: 65,  lungeFrames: [1] },
+    front:     { anim: 'kick_front',     dmg: 9,  r0: 4, r1: 104, kb: 30, ms: 70, hit: [1, 2], hitZ: 40, kind: 'front',     lunge: 55,  lungeFrames: [1] },
+    back:      { anim: 'kick_back',      dmg: 11, r0: 4, r1: 104, kb: 38, ms: 78, hit: [1, 2], hitZ: 44, kind: 'back',      lunge: 50,  lungeFrames: [1] },
+    sweep:     { anim: 'kick_sweep',     dmg: 10, r0: 4, r1: 112, kb: 34, ms: 86, hit: [1, 2], hitZ: 8,  kind: 'sweep',     lunge: 85,  lungeFrames: [1, 2] },
+    spinkick:  { anim: 'kick_spinjump',  dmg: 13, r0: 4, r1: 110, kb: 42, ms: 92, hit: [2, 3], hitZ: 58, kind: 'spinkick',  lunge: 95,  lungeFrames: [1, 2, 3], hop: 110, hopFrame: 1 },
+    frontjump: { anim: 'kick_frontjump', dmg: 11, r0: 4, r1: 108, kb: 38, ms: 92, hit: [1, 2], hitZ: 50, kind: 'frontjump', lunge: 120, lungeFrames: [1, 2, 3], hop: 110, hopFrame: 1 },
+    low:       { anim: 'kick_low',       dmg: 8,  r0: 4, r1: 104, kb: 26, ms: 74, hit: [1, 2], hitZ: 8,  kind: 'low',       lunge: 55,  lungeFrames: [1] },
+    highknee:  { anim: 'kick_highknee',  dmg: 10, r0: 4, r1: 78,  kb: 30, ms: 68, hit: [1, 2], hitZ: 50, kind: 'highknee',  lunge: 45,  lungeFrames: [1] },
+    knee:      { anim: 'kick_knee',      dmg: 7,  r0: 4, r1: 72,  kb: 22, ms: 58, hit: [1, 2], hitZ: 36, kind: 'knee',      lunge: 30,  lungeFrames: [1] },
+    shortjump: { anim: 'kick_shortjump', dmg: 9,  r0: 4, r1: 98,  kb: 30, ms: 80, hit: [1, 2], hitZ: 40, kind: 'shortjump', lunge: 70,  lungeFrames: [1, 2], hop: 80, hopFrame: 1 },
     blast: { anim: 'm1', dmg: 15, r0: 4, r1: 150, kb: 44, ms: 80, hit: [2, 3], hitZ: 36, kind: 'blast', cdKey: 'blast', cd: 1.15 },
     smash: { anim: 'm4', dmg: 17, r0: 4, r1: 104, kb: 50, ms: 85, hit: [2, 3], hitZ: 36, kind: 'smash', cdKey: 'smash', cd: 1.05 },
     burst: { anim: 'm3', dmg: 14, r0: 14, r1: 165, kb: 36, ms: 85, hit: [2, 3], hitZ: 8,  kind: 'burst', cdKey: 'burst', cd: 1.7 },
     wall:  { anim: 'm2', dmg: 0,  ms: 90, hit: [], kind: 'wall', cdKey: 'wall', cd: 2.7, shieldTime: 1.25 },
   };
-  // The pack's three fully extended kick frames stretch the kicking leg to about twice its
-  // normal length. Draw the body up to cutX, then draw the boot (from bootX) moved back to
-  // cutX and down by dy, so the leg keeps a normal length. Keys are the kick frame index.
-  const KICK_TRIM = { 1: [172, 194, 2], 2: [181, 208, 0], 3: [184, 204, -2] };
+  // The gesture kinds that start a kick (see ATTACKS above and gLegSwipe below).
+  const KICK_KINDS = new Set(['high', 'front', 'back', 'sweep', 'spinkick', 'frontjump', 'low',
+                              'highknee', 'knee', 'shortjump']);
   const EL_TWEAK = {
     earth: { blast: { r1: 112, lunge: 230, lungeFrames: [0, 1, 2] }, smash: { r1: 128, kb: 42, hitZ: 24 } },
     fire: {},
@@ -265,9 +282,9 @@
     ROT = rot;
     document.documentElement.classList.toggle('rot90', rot);
     document.documentElement.classList.toggle('wide', TOUCH && vw * 9 >= vh * 16);
-    if (ox !== OX || canvas.width !== W + ox * 2) {
+    if (ox !== OX || canvas.width !== (W + ox * 2) * SS) {
       OX = ox; CW = W + ox * 2;
-      canvas.width = CW; canvas.height = H;
+      canvas.width = CW * SS; canvas.height = H * SS;
       ctx.imageSmoothingEnabled = false;
     }
   }
@@ -325,45 +342,60 @@
 
   // ------------------------------------------------------------------
   // Touch gestures (phones and tablets). There are no move buttons: every
-  // move is a finger gesture on the fight area, and each gesture makes the
-  // body move it looks like. Gestures do the same moves as the keyboard, so
-  // cooldowns, damage and the combo rules stay the same.
-  //   ONE FINGER (body moves)
-  //     tap                         Jab (3 taps fast = 3-hit combo)
-  //     swipe up                    Jump
-  //     swipe down                  Low kick
-  //     swipe forward (flat)        Dash punch (combo hit 3)
-  //     swipe up-diagonal           Rising punch (combo hit 2): up and toward the foe
-  //     swipe down-diagonal         Overhead punch: down and toward the foe
-  //     swipe back, any angle       Leap back: away from the foe
-  //     hold still, then slide      Walk
+  // move is a finger gesture on the fight area. The fight area is split in two:
+  // the TOP half does upper-body moves (arms) and the BOTTOM half does
+  // lower-body moves (legs). Each gesture makes the body move it looks like.
+  // Gestures do the same moves as the keyboard, so cooldowns, damage and the
+  // combo rules stay the same.
+  //   TOP HALF - UPPER BODY (arms)
+  //     one finger  tap                  Jab (3 taps fast = 3-hit combo)
+  //     one finger  swipe up             Rising punch
+  //     one finger  swipe forward (flat) Dash punch
+  //     one finger  swipe down           Overhead punch
+  //     one finger  swipe back, any way  Shove: push the foe far away
+  //     two fingers hold                 Block (works in either half)
+  //     two fingers swipe up             Wall (element)
+  //     two fingers swipe down           Smash (element)
+  //     two fingers swipe toward foe     Blast (element)
+  //   BOTTOM HALF - LOWER BODY (legs; every kick is one finger only)
+  //     one finger  hold still + slide   Walk
+  //     one finger  swipe up             Jump
+  //     one finger  swipe back (flat)    Leap back: a jump away from the foe
+  //     one finger  tap                  Knee kick
+  //     one finger  two quick taps       High knee kick
+  //     one finger  swipe forward, short Front kick
+  //     one finger  swipe forward, long  High kick: reaches a foe in the air
+  //     one finger  swipe down, short    Low kick: hits only a grounded foe
+  //     one finger  swipe down, long     Sweep kick: hits only a grounded foe
+  //     one finger  swipe down-forward   Sweep kick
+  //     one finger  swipe up-forward, short  Short jump kick
+  //     one finger  swipe up-forward, long   Front jump kick
+  //     one finger  swipe up-back        Spinning jump kick
+  //     one finger  swipe down-back      Back kick: turns away and drives the heel back
+  //     two fingers tap                  Burst (element)
   // A swipe is straight up or straight down only when its sideways part is at most
-  // half its up/down part. Every other swipe goes by its left/right direction:
-  // toward the foe = dash, rising or overhead; away from the foe = leap back.
-  //   TWO FINGERS together (element moves)
-  //     hold                        Block
-  //     tap                         Burst
-  //     swipe up                    Wall
-  //     swipe down                  Smash
-  //     swipe toward the opponent   Blast
+  // half its up/down part. Every other swipe goes by its left/right direction.
+  // A long swipe travels G_LONG pixels; a short swipe is a quick flick that stops
+  // before that, and its move fires when the finger lifts.
   // Forward means toward the opponent. A swipe must start at once. If the finger
   // rests in place first, or moves too slowly for a swipe, the slide becomes a
-  // walk and never fires an attack. In 2 PLAYERS mode the left
-  // half is P1 and the right half is P2.
+  // walk (bottom half only) and never fires an attack. In 2 PLAYERS mode the
+  // left half is P1 and the right half is P2; in each half the top is the arms
+  // and the bottom is the legs.
   // ------------------------------------------------------------------
-  const G_DIR = 20, G_FLICK = 48, G_TWO_FLICK = 44, G_TAP_DIST = 14;   // canvas pixels
+  const G_DIR = 20, G_FLICK = 48, G_LONG = 120, G_TWO_FLICK = 44, G_TAP_DIST = 14;   // canvas pixels
   const G_TAP_MS = 300, G_FLICK_MS = 220, G_TWO_FLICK_MS = 220, G_TWO_TAP_MS = 260, G_BURST_MS = 340;
-  const G_ACT_MS = 260, G_HOLD_MS = 130;    // finger rests this long before it slides = walk
+  const G_ACT_MS = 260, G_HOLD_MS = 130, G_DBL_MS = 340;   // G_DBL_MS: two quick taps = High knee kick
   const G_WIDE = 0.5;                     // flat or straight swipe: the short side is at most half the long side
   const touchBarEl = document.getElementById('touchbar');
   const pauseBtn = document.getElementById('pauseBtn');
   const gCtl = (side) => (side === 0 ? P1_KEYS : P2_KEYS);
-  const GEST = TOUCH ? [{ side: 0, ptrs: new Map(), two: null, act: null }, { side: 1, ptrs: new Map(), two: null, act: null }] : null;
+  const GEST = TOUCH ? [{ side: 0, ptrs: new Map(), two: null, act: null, tapT: 0 }, { side: 1, ptrs: new Map(), two: null, act: null, tapT: 0 }] : null;
 
   function gReset() {
     for (let i = 0; i < 2; i++) {
       tHeld[i].clear();
-      if (GEST) { GEST[i].ptrs.clear(); GEST[i].two = null; GEST[i].act = null; }
+      if (GEST) { GEST[i].ptrs.clear(); GEST[i].two = null; GEST[i].act = null; GEST[i].tapT = 0; }
     }
   }
   // A finished gesture waits a moment for its fighter to be free to act.
@@ -395,6 +427,27 @@
     if (dir < 0) tHeld[side].add(K.left);
     else if (dir > 0) tHeld[side].add(K.right);
   }
+  // Bottom half, one finger: the leg gesture map. Straight up = jump, flat back = leap back.
+  // Flat forward, straight down and the up-forward diagonal each give two kicks: the short
+  // one waits for the lift, the long one (G_LONG pixels) fires at once. Down-back = back kick,
+  // up-back = spinning jump kick, down-forward = sweep kick.
+  function gLegSwipe(side, ptr, dx, dy, adx, ady) {
+    const fwd = dx * ptr.face0;
+    const diag = adx > G_WIDE * ady && ady > G_WIDE * adx;
+    if (adx <= G_WIDE * ady) {                    // straight up or straight down
+      if (dy < 0) { gQueue(side, 'jump'); return; }
+      ptr.pend = ['low', 'sweep']; return;
+    }
+    if (diag) {
+      if (fwd > 0) {
+        if (dy < 0) { ptr.pend = ['shortjump', 'frontjump']; return; }
+        gQueue(side, 'sweep'); return;
+      }
+      gQueue(side, dy > 0 ? 'back' : 'spinkick'); return;
+    }
+    if (fwd < 0) { gQueue(side, 'leap'); return; }
+    ptr.pend = ['front', 'high'];
+  }
   function gSideOf(e) {
     if (G.mode !== 'pvp') return 0;
     return canvasPoint(e).x < W / 2 ? 0 : 1;
@@ -416,19 +469,21 @@
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* older browsers */ }
     // face0: the fighter's facing when the finger lands. The swipe uses it for forward/back,
     // so a fast slide back that starts a walk cannot turn the fighter and flip the swipe.
-    s.ptrs.set(e.pointerId, { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, t0: now, hist: [{ t: now, x: p.x, y: p.y }], fired: false, ignore: false, walk: 0, face0: gFacing(side), hold: false, lx: p.x, ly: p.y, lastT: now });
+    s.ptrs.set(e.pointerId, { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, t0: now, hist: [{ t: now, x: p.x, y: p.y }], fired: false, ignore: false, walk: 0, face0: gFacing(side), hold: false, lx: p.x, ly: p.y, lastT: now, zone: p.y < H / 2 ? 'up' : 'low', pend: null });
     const n = s.ptrs.size;
     if (n === 1) {
       s.two = null;
     } else if (n === 2) {
       // Second finger: Block starts. A quick lift of both fingers is a Burst tap.
-      for (const q of s.ptrs.values()) { q.ignore = true; q.fired = true; q.walk = 0; }
+      for (const q of s.ptrs.values()) { q.ignore = true; q.fired = true; q.walk = 0; q.pend = null; }
       gWalk(side, 0);
       tHeld[side].add(K.block);
       const base = new Map();
       for (const q of s.ptrs.values()) base.set(q.id, { x: q.x, y: q.y });
       const c = gCentroid(s);
-      s.two = { t0: now, fired: false, tapPending: false, moved: false, base, hist: [{ t: now, x: c.x, y: c.y }] };
+      // The two-finger gesture belongs to the half where the first finger landed.
+      const first = s.ptrs.values().next().value;
+      s.two = { t0: now, fired: false, tapPending: false, moved: false, base, hist: [{ t: now, x: c.x, y: c.y }], zone: first.zone };
     } else if (s.two) {
       // Three or more fingers: keep Block, cancel the two-finger tap and flick.
       s.two.fired = true; s.two.tapPending = false;
@@ -462,18 +517,23 @@
           const adx = Math.abs(dx), ady = Math.abs(dy);
           if (now - h0.t <= G_FLICK_MS && dx * dx + dy * dy >= G_FLICK * G_FLICK) {
             ptr.fired = true; ptr.walk = 0; gWalk(side, 0);
-            if (adx <= G_WIDE * ady) {
-              // Straight up / down: jump / low kick.
-              gQueue(side, dy < 0 ? 'jump' : 'kick');
-            } else if (dx * ptr.face0 < 0) {
-              // Away from the opponent, at any angle: leap back out of range.
-              gQueue(side, 'leap');
-            } else {
-              // Toward the opponent: flat = dash punch, up-diagonal = rising punch, down-diagonal = overhead punch.
-              if (ady <= G_WIDE * adx) gQueue(side, 'dash');
+            if (ptr.zone === 'up') {
+              // Top half = arms: up / down = rising / overhead punch, back = shove, forward = dash punch.
+              if (adx <= G_WIDE * ady) gQueue(side, dy < 0 ? 'rising' : 'over');
+              else if (dx * ptr.face0 < 0) gQueue(side, 'shove');
+              else if (ady <= G_WIDE * adx) gQueue(side, 'dash');
               else gQueue(side, dy < 0 ? 'rising' : 'over');
+            } else {
+              // Bottom half = legs. Every swipe is a kick (or jump / leap back); see gLegSwipe.
+              gLegSwipe(side, ptr, dx, dy, adx, ady);
             }
             return;
+          }
+        }
+        if (ptr.fired && ptr.pend) {
+          // A short/long pair: the long move fires as soon as the finger reaches G_LONG.
+          if (Math.hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) >= G_LONG) {
+            gQueue(side, ptr.pend[1]); ptr.pend = null;
           }
         }
         const wx = ptr.x - ptr.x0, wy = ptr.y - ptr.y0;
@@ -481,8 +541,9 @@
           ptr.ignore = false;
           if (s.two) s.two.tapPending = false;
         }
+        // Walk is a leg move: only a finger in the bottom half can walk.
         let dir = 0;
-        if (!ptr.fired && Math.abs(wx) >= G_DIR && Math.abs(wx) >= Math.abs(wy)) dir = wx > 0 ? 1 : -1;
+        if (ptr.zone === 'low' && !ptr.fired && Math.abs(wx) >= G_DIR && Math.abs(wx) >= Math.abs(wy)) dir = wx > 0 ? 1 : -1;
         if (dir !== ptr.walk) { ptr.walk = dir; gWalk(side, dir); }
       } else if (s.ptrs.size === 2 && s.two) {
         const t = s.two, c = gCentroid(s);
@@ -493,12 +554,14 @@
           const h0 = t.hist[0], dx = c.x - h0.x, dy = c.y - h0.y;
           if (now - h0.t <= G_TWO_FLICK_MS && dx * dx + dy * dy >= G_TWO_FLICK * G_TWO_FLICK) {
             t.fired = true; t.tapPending = false;
-            if (Math.abs(dy) >= Math.abs(dx)) {
-              // Two-finger swipe up = Wall (the element rises in front); down = Smash.
-              gQueue(side, dy < 0 ? 'wall' : 'smash');
-            } else if (dx * gFacing(side) > 0) {
-              // Two-finger push toward the opponent = Blast.
-              gQueue(side, 'blast');
+            if (t.zone === 'up') {
+              // Top half, two fingers (element arm moves): up = Wall (the element rises in front),
+              // down = Smash, toward the opponent = Blast.
+              if (Math.abs(dy) >= Math.abs(dx)) {
+                gQueue(side, dy < 0 ? 'wall' : 'smash');
+              } else if (dx * gFacing(side) > 0) {
+                gQueue(side, 'blast');
+              }
             }
           }
         }
@@ -520,12 +583,21 @@
         tHeld[side].delete(K.block);
         if (!cancelled) {
           if (s.two) {
-            // Two-finger tap = Burst: the element bursts out around you.
-            if (s.two.tapPending && now - s.two.t0 <= G_BURST_MS) gQueue(side, 'burst');
+            // Bottom half, two-finger tap = Burst: the element bursts out of the ground around you.
+            if (s.two.tapPending && s.two.zone === 'low' && now - s.two.t0 <= G_BURST_MS) gQueue(side, 'burst');
+          } else if (ptr.pend) {
+            // A short swipe: it lifted before G_LONG, so the short kick of the pair fires now.
+            gQueue(side, ptr.pend[0]);
           } else if (!ptr.fired && !ptr.ignore && now - ptr.t0 <= G_TAP_MS &&
                      Math.hypot(ptr.x - ptr.x0, ptr.y - ptr.y0) <= G_TAP_DIST) {
-            // Tap = Jab. Three taps in a row make the combo.
-            gQueue(side, 'jab');
+            if (ptr.zone === 'low') {
+              // Tap in the bottom half = Knee kick; two quick taps = High knee kick.
+              if (now - (s.tapT || 0) <= G_DBL_MS) { gQueue(side, 'highknee'); s.tapT = 0; }
+              else { gQueue(side, 'knee'); s.tapT = now; }
+            } else {
+              // Tap in the top half = Jab. Three taps in a row make the combo.
+              gQueue(side, 'jab');
+            }
           }
         }
         s.two = null;
@@ -535,7 +607,7 @@
         gWalk(side, 0);
         if (s.two && !s.two.fired && !s.two.moved && !cancelled && now - s.two.t0 <= G_TWO_TAP_MS) s.two.tapPending = true;
         const q = s.ptrs.values().next().value;
-        q.x0 = q.x; q.y0 = q.y; q.t0 = now; q.fired = false; q.ignore = true; q.walk = 0; q.face0 = gFacing(side);
+        q.x0 = q.x; q.y0 = q.y; q.t0 = now; q.fired = false; q.ignore = true; q.walk = 0; q.face0 = gFacing(side); q.pend = null;
         q.hold = false; q.lx = q.x; q.ly = q.y; q.lastT = now; q.hist = [{ t: now, x: q.x, y: q.y }];
       }
       return;
@@ -948,7 +1020,7 @@
     const m = moveDef(f.elKey, kind, idx);
     f.face = opp.x >= f.x ? 1 : -1;
     f.state = 'attack'; f.attack = m; f.comboIdx = kind === 'combo' ? idx : 0;
-    f.hitDone = false; f.shotFired = false; f.vx = 0; f.comboGrace = 0;
+    f.hitDone = false; f.shotFired = false; f.hopDone = false; f.vx = 0; f.comboGrace = 0;
     // A fresh combo clears the tap buffer; a chained hit keeps what is left of it.
     if (!(kind === 'combo' && keepQueue)) f.comboQueue = 0;
     setAnim(f, m.anim, m.sub ? m.sub[0] : 0, m.sub ? m.sub[1] : 0);
@@ -1089,17 +1161,28 @@
     }
 
     if (dist <= 100) {
-      // Close: Burst on a grounded foe, low kick, overhead, Smash, or the 3-hit combo.
-      if (opp.z <= 8 && f.cd.burst <= 0 && r < 0.18) { ai.held.add(K.block); ai.just.add(K.slash); return; }
-      if (opp.z === 0 && r < 0.3) { ai.act = 'kick'; return; }
-      if (r < 0.42) { ai.act = 'over'; return; }
-      if (f.cd.smash <= 0 && r < 0.6) { ai.just.add(K.slash); return; }
-      if (r < 0.9 || (f.cd.smash > 0 && f.cd.burst > 0)) { ai.mash = 3; ai.mashT = 0; return; }
+      // Close: Burst on a grounded foe, one of the kicks, overhead, Smash, shove or the 3-hit combo.
+      if (opp.z <= 8 && f.cd.burst <= 0 && r < 0.13) { ai.held.add(K.block); ai.just.add(K.slash); return; }
+      if (r < 0.25) { ai.act = 'high'; return; }
+      if (r < 0.35) { ai.act = 'front'; return; }
+      if (r < 0.45) { ai.act = 'knee'; return; }
+      if (r < 0.53) { ai.act = 'highknee'; return; }
+      if (opp.z === 0 && r < 0.63) { ai.act = 'low'; return; }
+      if (opp.z === 0 && r < 0.71) { ai.act = 'sweep'; return; }
+      if (r < 0.77) { ai.act = 'back'; return; }
+      if (opp.z === 0 && r < 0.83) { ai.act = 'shortjump'; return; }
+      if (r < 0.89) { ai.act = 'over'; return; }
+      if (f.cd.smash <= 0 && r < 0.94) { ai.just.add(K.slash); return; }
+      if (r < 0.97) { ai.act = 'shove'; return; }
+      if (r < 0.99 || (f.cd.smash > 0 && f.cd.burst > 0)) { ai.mash = 3; ai.mashT = 0; return; }
       ai.moveDir = away; ai.moveT = 0.22;
       return;
     }
     if (dist <= 170) {
-      if (f.cd.blast <= 0 && r < 0.5) { ai.just.add(K.blast); return; }
+      if (f.cd.blast <= 0 && r < 0.34) { ai.just.add(K.blast); return; }
+      if (opp.z === 0 && r < 0.46) { ai.act = 'sweep'; return; }
+      if (r < 0.58) { ai.act = 'frontjump'; return; }
+      if (r < 0.68) { ai.act = 'high'; return; }
       ai.moveDir = toward; ai.moveT = 0.3;
       return;
     }
@@ -1155,10 +1238,12 @@
             startAttack(f, opp, 'combo', 1);
           } else if (ga === 'dash') {
             startAttack(f, opp, 'combo', 2);
-          } else if (ga === 'kick') {
-            startAttack(f, opp, 'kick', 0);
+          } else if (KICK_KINDS.has(ga)) {
+            startAttack(f, opp, ga, 0);
           } else if (ga === 'over') {
             startAttack(f, opp, 'over', 0);
+          } else if (ga === 'shove') {
+            startAttack(f, opp, 'shove', 0);
           } else if (ga === 'leap') {
             startJump(f, true);
           } else if (ga === 'jump') {
@@ -1228,6 +1313,12 @@
       }
       case 'attack': {
         const m = f.attack;
+        if (m.hop && !f.hopDone && f.frameIdx >= (m.hopFrame || 0)) { f.hopDone = true; f.vz = m.hop; }
+        if (f.z > 0 || f.vz > 0) {
+          // Jump kick: rise, then fall like a normal jump, and land as the last frame ends.
+          f.z += f.vz * dt; f.vz -= JUMP_G * dt;
+          if (f.z <= 0) { f.z = 0; f.vz = 0; }
+        }
         if (m.lunge && m.lungeFrames && m.lungeFrames.indexOf(f.frameIdx) !== -1) {
           moveX(f, opp, f.face * m.lunge * dt);
         }
@@ -1242,6 +1333,7 @@
           pending = { atk: f, def: opp, move: m };
         }
         if (f.animDone) {
+          f.z = 0; f.vz = 0;
           if (m.kind === 'combo' && f.comboQueue > 0 && f.comboIdx < 2) {
             f.comboQueue--;
             startAttack(f, opp, 'combo', f.comboIdx + 1, true);
@@ -1620,19 +1712,17 @@
     const img = images[f.elKey];
     if (!img || !img.complete || !img.naturalWidth) return;
     // A solid white blink on the death frame and during the victory pose? No: keep pure sprites.
-    const col = f.frame % A.cols, row = Math.floor(f.frame / A.cols);
+    // Atlas cells are HD: cellW/cellH/pivotX/baseline are logical pixels, scale is source pixels
+    // per logical pixel (2). The sprite is drawn at logical size, so the HD pixels land 1:1.
+    const at = f.atlas, S = at.scale || 1;
+    const col = f.frame % at.cols, row = Math.floor(f.frame / at.cols);
     ctx.save();
     ctx.translate(Math.round(f.x), Math.round(GROUND - f.z));
     ctx.scale(f.face, 1);
-    const sx = col * A.cellW, sy = row * A.cellH;
-    const kt = f.state === 'attack' && f.attack && f.attack.kind === 'kick' ? KICK_TRIM[f.frameIdx] : null;
-    if (kt) {
-      const bw = A.cellW - kt[1];
-      ctx.drawImage(img, sx, sy, kt[0], A.cellH, -A.pivotX, -A.baseline, kt[0], A.cellH);
-      ctx.drawImage(img, sx + kt[1], sy, bw, A.cellH, -A.pivotX + kt[0], -A.baseline + kt[2], bw, A.cellH);
-    } else {
-      ctx.drawImage(img, sx, sy, A.cellW, A.cellH, -A.pivotX, -A.baseline, A.cellW, A.cellH);
-    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const sx = col * at.cellW * S, sy = row * at.cellH * S;
+    ctx.drawImage(img, sx, sy, at.cellW * S, at.cellH * S, -at.pivotX, -at.baseline, at.cellW, at.cellH);
     ctx.restore();
   }
 
@@ -1646,17 +1736,30 @@
       grd.addColorStop(1, hexA(el.accent, 0));
       ctx.fillStyle = grd; ctx.fillRect(x - 28, y - 28, 56, 56);
       if (s.el === 'fire') {
-        for (let i = 0; i < 13; i++) {
-          const tx = x - d * (6 + i * 2.2), wob = Math.round(Math.sin(G.t * 30 + i * 1.3) * (1 + i * 0.25));
-          const h = Math.max(1, Math.round((6 - i * 0.4) * pulse));
-          px(ctx, tx, y + wob - h, 3, h * 2, i < 4 ? '#FFB52E' : '#E6481A');
-          if (i < 7) px(ctx, tx, y + wob, 2, Math.max(1, h), '#FFE488');
-          if (i % 3 === 0) px(ctx, tx - d * 3, y + wob + (i % 2 ? 5 : -6), 2, 2, '#FFD98A');
+        // Blobby cartoon fireball: shrinking trail puffs behind, a round head with a
+        // yellow core and dark outline, and loose square embers flying around it.
+        for (let i = 5; i >= 1; i--) {
+          const r = Math.max(2, Math.round(7 - i * 1.05));
+          const tx = x - d * (5 + i * 4.2), ty = y + Math.round(Math.sin(G.t * 30 + i * 1.1) * (0.6 + i * 0.45));
+          pxCircle(ctx, tx, ty, r + 1, '#5A1E16');
+          pxCircle(ctx, tx, ty, r, i >= 3 ? '#C0381C' : '#F2782C');
+          if (r >= 4) pxCircle(ctx, tx - d * 0.5, ty, Math.max(1, r - 3), i >= 3 ? '#F2782C' : '#FFAC38');
         }
-        pxCircle(ctx, x, y, 8, '#E6481A');
-        pxCircle(ctx, x + d, y, 6, el.accent);
-        pxCircle(ctx, x + d * 2, y, 4, el.light);
-        pxCircle(ctx, x + d * 2, y, 2, '#FFFFFF');
+        const bob = Math.round(Math.sin(G.t * 26) * 1.2);
+        const hr = Math.round(9 * pulse);
+        pxCircle(ctx, x + d * 2, y + bob, hr + 1, '#5A1E16');
+        pxCircle(ctx, x + d * 2, y + bob, hr, '#C0381C');
+        pxCircle(ctx, x + d * 2.4, y - 1, hr - 2, '#F2782C');
+        pxCircle(ctx, x + d * 2.8, y, hr - 4, '#FFAC38');
+        pxCircle(ctx, x + d * 3, y + 1, Math.max(2, hr - 6), '#FFDC5C');
+        px(ctx, x + d * 3 - 2, y - 3, 2, 2, '#FFF6C0');
+        for (let i = 0; i < 4; i++) {
+          const a = G.t * 9 + i * 1.7;
+          const ex = x + d * (10 + i * 4) + Math.round(Math.cos(a) * 5);
+          const ey = y + Math.round(Math.sin(a * 1.3) * (9 + i * 2));
+          px(ctx, ex, ey, i % 2 ? 3 : 2, i % 2 ? 3 : 2, '#FF9C44');
+          px(ctx, ex, ey, 1, 1, '#FFDC5C');
+        }
       } else if (s.el === 'water') {
         for (let i = 0; i < 13; i++) {
           const tx = x - d * (6 + i * 2.4), wob = Math.round(Math.sin(G.t * 24 + i * 0.7) * (2.5 - i * 0.12));
@@ -1693,6 +1796,31 @@
       const flic = Math.round(Math.sin(q.t * 60 + q.x) * 2);
       ctx.save();
       ctx.globalAlpha = clamp(1.2 - k, 0.25, 1);
+      if (q.el === 'fire') {
+        // Blobby fire column: round puffs stacked from the ground up, swelling and fading.
+        const baseR = Math.max(4, 13 - 6 * k), topY = GROUND - 9 - 48 * grow;
+        const sway = Math.sin(q.t * 24 + q.x) * 4;
+        const n = 4;
+        for (let i = 0; i < n; i++) {
+          const f = i / (n - 1);
+          const cy = Math.round(GROUND - 10 - (GROUND - 10 - topY) * f * 0.94);
+          const cx = Math.round(q.x + sway * f);
+          const r = Math.max(2, Math.round(baseR * (1 - 0.42 * f) * (1 + 0.10 * Math.sin(q.t * 40 + i))));
+          pxCircle(ctx, cx, cy, r + 1, '#5A1E16');
+          pxCircle(ctx, cx, cy, r, '#F2782C');
+          pxCircle(ctx, cx - 1, cy - 1, Math.max(1, r - 2), '#FFAC38');
+          pxCircle(ctx, cx - 1, cy + 1, Math.max(1, r - 4), '#FFDC5C');
+          px(ctx, cx - 1, cy - 1, 1, 1, '#FFF6C0');
+        }
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI + q.t * 6, r = 8 + 22 * k;
+          const ex = q.x + Math.round(Math.cos(a) * r), ey = GROUND - Math.round(Math.abs(Math.sin(a)) * r * 0.9) - 2;
+          px(ctx, ex, ey, i % 2 ? 3 : 2, i % 2 ? 3 : 2, '#FF9C44');
+          px(ctx, ex, ey, 1, 1, '#FFDC5C');
+        }
+        ctx.restore();
+        continue;
+      }
       for (let yy = 0; yy < h; yy++) {
         const f = yy / h, hw = Math.max(1, Math.round(w * (1 - f * 0.55) + (yy % 5 === 0 ? 1 : 0)));
         px(ctx, q.x - hw + flic * f, GROUND - yy, hw * 2, 1, f < 0.25 ? shadeHex(el.accent, 0.7) : (f < 0.7 ? el.accent : el.light));
@@ -1901,38 +2029,49 @@
     const el = ELEMENTS[G.picks[0]];
     const pvp = G.mode === 'pvp';
     px(ctx, -OX, 0, CW, H, 'rgba(4,7,14,0.8)');
-    px(ctx, -OX, 6, CW, 276, 'rgba(7,11,22,0.97)');
-    px(ctx, -OX, 6, CW, 2, '#2FB8A8');
-    px(ctx, -OX, 280, CW, 2, '#1D6E68');
-    drawText(ctx, 'HOW TO PLAY', 320, 14, 3, '#FFF4DC', {
+    px(ctx, -OX, 2, CW, 294, 'rgba(7,11,22,0.97)');
+    px(ctx, -OX, 2, CW, 2, '#2FB8A8');
+    px(ctx, -OX, 294, CW, 2, '#1D6E68');
+    drawText(ctx, 'HOW TO PLAY', 320, 9, 3, '#FFF4DC', {
       align: 'center', outline: '#05070E', outlineW: 2, shadow: '#1D6E68', shadowDx: 2, shadowDy: 2,
     });
     const row = (x, y, gest, move, gc, mc) => {
       drawText(ctx, gest, x, y, 1, gc);
       drawText(ctx, move, x + textWidth(gest, 1) + 9, y, 1, mc);
     };
-    const gcol = '#9AA3C7', mcol = '#FFF4DC';
-    drawText(ctx, 'BODY - ONE FINGER', 34, 44, 2, '#57E0CC', { outline: '#05070E' });
-    row(34, 68, 'TAP', 'JAB', '#57E0CC', mcol);
-    row(34, 82, 'SWIPE UP', 'JUMP', '#57E0CC', mcol);
-    row(34, 96, 'SWIPE DOWN', 'LOW KICK', gcol, mcol);
-    row(34, 110, 'SWIPE FORWARD', 'DASH PUNCH', gcol, mcol);
-    row(34, 124, 'SWIPE BACK', 'LEAP BACK', gcol, mcol);
-    row(330, 68, 'TAP 3 TIMES', '3-HIT COMBO', gcol, mcol);
-    row(330, 82, 'SWIPE UP-DIAGONAL', 'RISING PUNCH', gcol, mcol);
-    row(330, 96, 'SWIPE DOWN-DIAGONAL', 'OVERHEAD PUNCH', gcol, mcol);
-    row(330, 110, 'HOLD STILL + SLIDE', 'WALK', gcol, mcol);
-    drawText(ctx, 'ELEMENT - TWO FINGERS TOGETHER  -  ' + (pvp ? 'P1 ' : '') + el.name, 34, 140, 2, el.light, { outline: '#05070E' });
-    row(34, 160, '2-FINGER HOLD', 'BLOCK', gcol, el.light);
-    row(34, 174, '2-FINGER TAP', 'BURST: ' + el.moves.burst, gcol, mcol);
-    row(34, 188, '2-FINGER SWIPE UP', 'WALL: ' + el.moves.wall, gcol, mcol);
-    row(330, 160, '2-FINGER SWIPE DOWN', 'SMASH: ' + el.moves.smash, gcol, mcol);
-    row(330, 174, '2-FINGER SWIPE AT FOE', 'BLAST: ' + el.moves.blast, gcol, mcol);
-    drawText(ctx, 'FORWARD = TOWARD THE FOE. BACK = AWAY FROM THE FOE.', 320, 204, 1, '#9AA3C7', { align: 'center' });
-    drawText(ctx, 'UP-DIAGONAL = UP AND FORWARD AT ONCE. DOWN-DIAGONAL = DOWN AND FORWARD AT ONCE.', 320, 216, 1, '#9AA3C7', { align: 'center' });
-    drawText(ctx, 'SWIPES START AT ONCE. TO WALK, HOLD STILL, THEN SLIDE.', 320, 228, 1, '#9AA3C7', { align: 'center' });
-    if (pvp) drawText(ctx, 'P2 USES THE SAME GESTURES WITH THE P2 ELEMENT.', 320, 240, 1, '#9AA3C7', { align: 'center' });
-    drawText(ctx, 'TAP ANYWHERE TO CLOSE', 320, pvp ? 260 : 250, 2, '#57E0CC', { align: 'center', outline: '#05070E' });
+    const gcol = '#9AA3C7', mcol = '#FFF4DC', hcol = '#57E0CC';
+    drawText(ctx, 'TOP HALF = UPPER BODY', 30, 40, 2, hcol, { outline: '#05070E' });
+    drawText(ctx, 'LOWER BODY: ONE FINGER', 318, 40, 2, hcol, { outline: '#05070E' });
+    row(30, 60, 'TAP', 'JAB', hcol, mcol);
+    row(30, 72, 'TAP 3 TIMES', '3-HIT COMBO', gcol, mcol);
+    row(30, 84, 'SWIPE UP', 'RISING PUNCH', gcol, mcol);
+    row(30, 96, 'SWIPE FORWARD', 'DASH PUNCH', gcol, mcol);
+    row(30, 108, 'SWIPE DOWN', 'OVERHEAD PUNCH', gcol, mcol);
+    row(30, 120, 'SWIPE BACK', 'SHOVE', gcol, mcol);
+    row(30, 132, '2-FINGER HOLD', 'BLOCK, ANY HALF', gcol, el.light);
+    row(318, 60, 'HOLD STILL + SLIDE', 'WALK', gcol, mcol);
+    row(318, 72, 'SWIPE UP', 'JUMP', gcol, mcol);
+    row(318, 84, 'SWIPE BACK', 'LEAP BACK', gcol, mcol);
+    row(318, 96, 'TAP', 'KNEE KICK', hcol, mcol);
+    row(318, 108, '2 QUICK TAPS', 'HIGH KNEE KICK', gcol, mcol);
+    row(318, 120, 'SWIPE FORWARD SHORT', 'FRONT KICK', gcol, mcol);
+    row(318, 132, 'SWIPE FORWARD LONG', 'HIGH KICK', gcol, mcol);
+    row(318, 144, 'SWIPE DOWN SHORT', 'LOW KICK', gcol, mcol);
+    row(318, 156, 'SWIPE DOWN LONG', 'SWEEP KICK', gcol, mcol);
+    row(318, 168, 'SWIPE DOWN-FORWARD', 'SWEEP KICK', gcol, mcol);
+    row(318, 180, 'SWIPE UP-FORWARD SHORT', 'SHORT JUMP KICK', gcol, mcol);
+    row(318, 192, 'SWIPE UP-FORWARD LONG', 'FRONT JUMP KICK', gcol, mcol);
+    row(318, 204, 'SWIPE UP-BACK', 'SPINNING JUMP KICK', gcol, mcol);
+    row(318, 216, 'SWIPE DOWN-BACK', 'BACK KICK', gcol, mcol);
+    row(318, 228, '2-FINGER TAP', 'BURST: ' + el.moves.burst, gcol, mcol);
+    drawText(ctx, 'TWO FINGERS - ' + (pvp ? 'P1 ' : '') + el.name, 30, 150, 2, el.light, { outline: '#05070E' });
+    row(30, 170, 'SWIPE UP', 'WALL: ' + el.moves.wall, gcol, mcol);
+    row(30, 182, 'SWIPE DOWN', 'SMASH: ' + el.moves.smash, gcol, mcol);
+    row(30, 194, 'SWIPE AT FOE', 'BLAST: ' + el.moves.blast, gcol, mcol);
+    drawText(ctx, 'DIAGONALS: FORWARD ONES GO TOWARD THE FOE, BACK ONES GO AWAY.', 320, 240, 1, '#9AA3C7', { align: 'center' });
+    drawText(ctx, 'SHORT SWIPES STOP BEFORE 120 PX AND FIRE ON LIFT. LONG SWIPES REACH 120 PX.', 320, 251, 1, '#9AA3C7', { align: 'center' });
+    drawText(ctx, pvp ? '2 PLAYERS: P1 LEFT HALF, P2 RIGHT HALF. IN EACH HALF, TOP = ARMS, BOTTOM = LEGS.' : 'SWIPES START AT ONCE. TO WALK, HOLD STILL, THEN SLIDE IN THE BOTTOM HALF.', 320, 262, 1, '#9AA3C7', { align: 'center' });
+    drawText(ctx, 'TAP ANYWHERE TO CLOSE', 320, 274, 2, '#57E0CC', { align: 'center', outline: '#05070E' });
   }
 
   function drawOverOverlay() {
@@ -1986,12 +2125,14 @@
       strokePx(ctx, r.x, r.y, r.w, r.h, 1, hov ? el.accent : '#2A3352');
     }
 
-    const img = images[key], atlas = A.elements[key];
+    const img = images[key], atlas = A.elements[key], S = atlas.scale || 1;
     if (img && img.complete && img.naturalWidth) {
       const fr = atlas.anims.idle[0] + 3;
-      const col = fr % A.cols, row = Math.floor(fr / A.cols);
-      const cropX = 90, cropY = 82, cropW = 92, cropH = 86;
-      ctx.drawImage(img, col * A.cellW + cropX, row * A.cellH + cropY, cropW, cropH,
+      const col = fr % atlas.cols, row = Math.floor(fr / atlas.cols);
+      // The fighter figure (head to feet) of the idle frame, cut from the HD cell.
+      // Crop window in HD cell pixels (cell origin 34,24 logical) is the old pack crop 90,82.
+      const cropX = 90 - 34, cropY = 82 - 24, cropW = 92, cropH = 86;
+      ctx.drawImage(img, col * atlas.cellW * S + cropX * S, row * atlas.cellH * S + cropY * S, cropW * S, cropH * S,
         r.x + r.w - cropW - 5, r.y + r.h - cropH - 1, cropW, cropH);
     }
     drawText(ctx, el.name, r.x + 8, r.y + 11, 2, selected ? el.light : '#E8ECF8', {
@@ -2059,9 +2200,10 @@
     drawText(ctx, TOUCH ? 'TAP A CARD TO PICK  -  TAP START FIGHT  -  ? MOVES FOR GESTURES' : 'A/D - P1 CARD   LEFT/RIGHT - ' + (cpu ? 'CPU' : 'P2') + ' CARD   ENTER - FIGHT', 320, 340, 1, '#7C88AD', { align: 'center' });
   }
 
-  // Touch 2 PLAYERS: a dashed line marks the P1 half (left) and the P2 half (right).
+  // Touch: in 2 PLAYERS mode a dashed line marks the P1 half (left) and the P2 half (right).
+  // The upper/lower body split is not drawn; the ? MOVES card explains it.
   function drawTouchSplit() {
-    if (!TOUCH || G.mode !== 'pvp' || !G.p1 || !G.p2) return;
+    if (!TOUCH || !G.p1 || !G.p2 || G.mode !== 'pvp') return;
     for (let y = 56; y < 300; y += 12) px(ctx, 319, y, 2, 6, 'rgba(255,244,220,0.3)');
     ctx.save(); ctx.translate(-OX, 0);
     drawText(ctx, 'P1', 12, 344, 2, G.p1.el.light, { outline: '#05070E', alpha: 0.85 });
@@ -2072,6 +2214,7 @@
   }
 
   function render() {
+    ctx.setTransform(SS, 0, 0, SS, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     if (OX > 0) ctx.translate(OX, 0);

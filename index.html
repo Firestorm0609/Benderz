@@ -21,18 +21,29 @@
     <div class="tgrid" aria-label="Touch gestures">
       <span class="tg"><b>TAP</b> Jab</span>
       <span class="tg"><b>TAP 3 TIMES</b> 3-hit combo</span>
-      <span class="tg"><b>SWIPE UP</b> Jump</span>
-      <span class="tg"><b>SWIPE UP-DIAGONAL</b> Rising punch</span>
+      <span class="tg"><b>SWIPE UP</b> Rising punch</span>
       <span class="tg"><b>SWIPE FORWARD</b> Dash punch</span>
-      <span class="tg"><b>SWIPE DOWN</b> Low kick</span>
-      <span class="tg"><b>SWIPE DOWN-DIAGONAL</b> Overhead punch</span>
-      <span class="tg"><b>SWIPE BACK</b> Leap back</span>
-      <span class="tg"><b>HOLD STILL + SLIDE</b> Walk</span>
-      <span class="tg"><b>2-FINGER HOLD</b> Block</span>
-      <span class="tg"><b>2-FINGER TAP</b> Burst</span>
+      <span class="tg"><b>SWIPE DOWN</b> Overhead punch</span>
+      <span class="tg"><b>SWIPE BACK</b> Shove</span>
+      <span class="tg"><b>2-FINGER HOLD</b> Block (any half)</span>
       <span class="tg"><b>2-FINGER SWIPE UP</b> Wall</span>
       <span class="tg"><b>2-FINGER SWIPE DOWN</b> Smash</span>
       <span class="tg"><b>2-FINGER SWIPE AT FOE</b> Blast</span>
+      <span class="tg"><b>HOLD STILL + SLIDE</b> Walk</span>
+      <span class="tg"><b>SWIPE UP</b> Jump</span>
+      <span class="tg"><b>SWIPE BACK</b> Leap back</span>
+      <span class="tg"><b>TAP</b> Knee kick</span>
+      <span class="tg"><b>2 QUICK TAPS</b> High knee kick</span>
+      <span class="tg"><b>SWIPE FORWARD SHORT</b> Front kick</span>
+      <span class="tg"><b>SWIPE FORWARD LONG</b> High kick</span>
+      <span class="tg"><b>SWIPE DOWN SHORT</b> Low kick</span>
+      <span class="tg"><b>SWIPE DOWN LONG</b> Sweep kick</span>
+      <span class="tg"><b>SWIPE DOWN-FORWARD</b> Sweep kick</span>
+      <span class="tg"><b>SWIPE UP-FORWARD SHORT</b> Short jump kick</span>
+      <span class="tg"><b>SWIPE UP-FORWARD LONG</b> Front jump kick</span>
+      <span class="tg"><b>SWIPE UP-BACK</b> Spinning jump kick</span>
+      <span class="tg"><b>SWIPE DOWN-BACK</b> Back kick</span>
+      <span class="tg"><b>2-FINGER TAP</b> Burst</span>
     </div>
     <button class="tbtn" type="button" id="helpBtn" aria-label="How to play">? MOVES</button>
     <button class="tbtn" type="button" id="fullBtn" aria-label="Full screen" hidden>FULL SCREEN</button>
@@ -40,7 +51,7 @@
     <p class="thint tnames" id="tnames0">-</p>
     <p class="thint tnames" id="tnames1" hidden>-</p>
     <p class="thint tsplit" id="tsplit" hidden>2 PLAYERS: P1 gestures go on the LEFT half of the fight. P2 gestures go on the RIGHT half.</p>
-    <p class="thint" id="tdiag">UP-DIAGONAL = swipe up and toward the foe at once. DOWN-DIAGONAL = swipe down and toward the foe at once. Swipe back, at any angle, = leap back. To walk, hold your finger still first, then slide. A swipe must start at once.</p>
+    <p class="thint" id="tdiag">TOP HALF DOES UPPER-BODY MOVES, BOTTOM HALF DOES LOWER-BODY MOVES. 2-FINGER HOLD = BLOCK IN EITHER HALF. EVERY KICK IS ONE FINGER IN THE BOTTOM HALF. FORWARD-DIAGONALS GO TOWARD THE FOE, BACK-DIAGONALS GO AWAY. Swipe back, flat, = shove (top) or leap back (bottom). Short swipes stop before 120 px and fire when you lift; long swipes reach 120 px. To walk, hold your finger still first, then slide in the bottom half. A swipe must start at once. See ? MOVES for the full list.</p>
   </div>
 
   <section class="legend" aria-label="Controls">
@@ -66,7 +77,7 @@
     Pick a card for each fighter, then press <kbd>Enter</kbd> or <kbd>START FIGHT</kbd>.
     On the pick screen use <kbd>A</kbd><kbd>D</kbd> for P1 and <kbd>&#8592;</kbd><kbd>&#8594;</kbd> for P2 or the CPU.
     Press <kbd>Tab</kbd> (or click <kbd>2 PLAYERS</kbd>, <kbd>VS CPU</kbd> or <kbd>TRAINING</kbd> at the top of the pick screen) to switch mode. <kbd>TRAINING</kbd> puts a straw dummy on the right: it does not move or fight back, and you can practice every move and combo on it. The screen shows your combo, damage and best run, with no timer and no knock out.
-    On a phone or tablet there are no move buttons: tap the cards and buttons on the fight screen, then use finger gestures in the fight. One finger: tap = jab, swipe up = jump, swipe up-diagonal (up and toward the foe at once) = rising punch, swipe forward = dash punch, swipe down = low kick, swipe down-diagonal (down and toward the foe at once) = overhead punch, swipe back (away from the foe, at any angle) = leap back, hold still and then slide left or right = walk. Two fingers together: hold = block, tap = burst, swipe up = wall, swipe down = smash, swipe toward the opponent = blast. The ? MOVES button on the fight screen shows the gesture guide, in the pick screen and in a fight.
+    On a phone or tablet there are no move buttons: tap the cards and buttons on the fight screen, then use finger gestures in the fight. The fight is split in two: the TOP half is for the upper body (arms) and the BOTTOM half is for the lower body (legs). Top half, one finger: tap = jab, tap 3 times = 3-hit combo (jab, rising punch, dash punch), swipe up = rising punch, swipe forward = dash punch, swipe down = overhead punch, swipe back = shove (push the foe far away). Top half, two fingers: hold = block, swipe up = wall, swipe down = smash, swipe toward the opponent = blast. Bottom half, one finger only for every kick: hold still and then slide = walk, swipe up = jump, swipe back (flat) = leap back, tap = knee kick, two quick taps = high knee kick, swipe forward short = front kick, swipe forward long = high kick (hits a foe in the air), swipe down short = low kick (hits only a grounded foe), swipe down long or down-forward (down and toward the foe) = sweep kick (hits only a grounded foe), swipe up-forward short (up and toward the foe) = short jump kick, swipe up-forward long = front jump kick, swipe up-back (up and away) = spinning jump kick, swipe down-back (down and away) = back kick. A short swipe is a quick flick that stops before 120 pixels; a long swipe travels 120 pixels. Bottom half, two fingers: tap = burst. Two-finger hold = block works in either half. The ? MOVES button on the fight screen shows the gesture guide, in the pick screen and in a fight.
     In a fight: <kbd>P</kbd> pause, <kbd>Esc</kbd> pause or back. Both players share one keyboard.
     Blast, Wall, Burst and Smash change with your element.
   </p>

@@ -62,8 +62,6 @@ canvas {
   aspect-ratio: 16 / 9;
   background: #060912;
   border-radius: 3px;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
