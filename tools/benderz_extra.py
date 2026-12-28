@@ -7,9 +7,10 @@ already in the pack are used. tools/benderz_frames.py scales the result 2x like 
 
 Each element adds two things: <name>_recolour() swaps the 37 pack colours for 37
 element tones, and four element moves draw effects on cleaned pack frames with a
-12-colour effect palette. Earth: clay skin, moss green, stone grey; stone, dust and
-moss effects (ECOL). Fire: charred hair, ember red trim, warm skin; flame, fireball
-and ember effects (FCOL). Water: deep navy hair, sea blue trim, cool skin; water,
+small effect palette. Earth: clay skin, moss green, stone grey; stone, dust and
+moss effects (ECOL). Fire: charred hair, ember red trim, warm skin; blobby cartoon
+flames with round puffs, a yellow core, a dark outline and loose square embers
+(FCOL: 9 colours). Water: deep navy hair, sea blue trim, cool skin; water,
 foam, droplet and mist effects (WCOL). Air: storm grey hair, teal trim, pale skin;
 wind, dust and fleck effects (ACOL).
 """
@@ -266,27 +267,24 @@ def fix_run(fr: np.ndarray, i: int) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------
-# KICK: low kick - stand on the back leg, snap the front leg out low.
+# KICKS: ten leg moves from the idle stance, drawn with a small two-bone rig.
 # ---------------------------------------------------------------------
 
-# Boot pointing right, ankle at (ax, ay): toe forward, flat sole.
+# Boot pointing right, heel at its ankle point (BOOT_AX, BOOT_AY): toe forward, flat sole.
 KICK_BOOT = [
-    "..dnnnnN.",
-    ".dnnNnnNN",
-    ".dNNnnNNN",
-    "ddnnnnNNN",
-    "dnnnnnnNd",
-    ".ddddddd.",
+    "..dnnnN.",
+    ".dnnNnnN",
+    ".dNNnnNN",
+    "ddnnnnNN",
+    ".dddddd.",
 ]
-
-# One frame per (knee, ankle, boot lift) in pack pixels: chamber, shoot, hit, follow through, retract.
-KICK_POSES = [
-    ((81, 72), (80, 80), 0),
-    ((86, 72), (97, 71), 1),
-    ((88, 73), (103, 73), 0),
-    ((87, 74), (101, 76), -1),
-    ((81, 73), (80, 80), 0),
-]
+BOOT_AX, BOOT_AY = 2, 2
+# Leg bone lengths in pack pixels, hip to knee and knee to ankle. They match the idle
+# figure (the trousers run from the hip line at y 70 to the knee, then a short shin and
+# the foot). Every kick uses these lengths, so no leg is longer than the body allows.
+THIGH, SHIN = 7.0, 6.5
+HIP_F, HIP_B = (77.0, 70.0), (61.0, 70.0)   # front and back hip joints, facing right
+GROUND_ANKLE = 78.5                          # ankle height when the foot stands on the ground
 
 
 def _kick_limb(px: np.ndarray, x0: float, y0: float, x1: float, y1: float, r0: float, r1: float) -> None:
@@ -315,21 +313,200 @@ def _kick_limb(px: np.ndarray, x0: float, y0: float, x1: float, y1: float, r0: f
             px[y, x] = (r0c, g0c, b0c, 255)
 
 
-def kick_frames(clean: dict) -> list[np.ndarray]:
-    """KICK: idle stance, front leg snapped out low in front. The upper body leans back 2 px."""
-    out = []
-    for (kx, ky), (ax, ay), up in KICK_POSES:
-        px = clean[("idle", 0)].copy()
-        px[67:83, 70:90] = 0                # old front leg
-        px[66, 72:86] = 0
-        torso = px[0:66].copy()             # lean back for balance
-        px[0:66] = 0
-        px[0:66, 0:126 - 2] = torso[:, 2:126]
-        _kick_limb(px, 72, 70, kx, ky, 3.4, 2.7)   # thigh
-        _kick_limb(px, kx, ky, ax, ay, 2.7, 2.0)   # shin
-        stamp(px, ax - 1, ay - 3 - up, KICK_BOOT)  # boot
-        out.append(px)
-    return out
+def _boot(px: np.ndarray, ax: float, ay: float, rot: float = 0) -> None:
+    """Paste the boot with its ankle at (ax, ay), turned rot degrees clockwise (0 = toe forward,
+    90 = toe down, -90 = toe up, 180 = toe back)."""
+    r = math.radians(rot)
+    c, s = math.cos(r), math.sin(r)
+    # Snap the ankle to the pixel grid once, then offset every boot pixel from it with one
+    # rounding rule, so the stamp never opens a 1 px gap in the middle.
+    ax0, ay0 = math.floor(ax + 0.5), math.floor(ay + 0.5)
+    for ly, row in enumerate(KICK_BOOT):
+        for lx, ch in enumerate(row):
+            if ch == ".":
+                continue
+            dx, dy = lx - BOOT_AX, ly - BOOT_AY
+            x = int(ax0 + math.floor(dx * c - dy * s + 0.5))
+            y = int(ay0 + math.floor(dx * s + dy * c + 0.5))
+            rr, gg, bb = COL[ch]
+            px[y, x] = (rr, gg, bb, 255)
+
+
+def _leg(px: np.ndarray, hip: tuple[float, float], ankle: tuple[float, float], bend: int = 1,
+         boot: float = 0) -> None:
+    """One leg from the hip to an ankle target, knee bent to the side set by bend (+1 or -1).
+    The ankle stops at the bone reach (THIGH + SHIN), so a leg can never overextend."""
+    dx, dy = ankle[0] - hip[0], ankle[1] - hip[1]
+    d0 = math.hypot(dx, dy) or 1.0
+    d = min(d0, (THIGH + SHIN) * 0.995)
+    ux, uy = dx / d0, dy / d0
+    ax, ay = hip[0] + ux * d, hip[1] + uy * d
+    a = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, THIGH * THIGH - a * a))
+    kx, ky = hip[0] + ux * a - uy * h * bend, hip[1] + uy * a + ux * h * bend
+    _kick_limb(px, hip[0], hip[1], kx, ky, 3.6, 2.9)   # thigh
+    _kick_limb(px, kx, ky, ax, ay, 2.9, 2.1)           # shin
+    _boot(px, ax, ay, boot)
+
+
+def _kick_body(clean: dict, dx: float = 0, dy: float = 0, lift: float = 0, flip: bool = False) -> np.ndarray:
+    """Idle head, arms, torso and the top of the trousers, with the pack legs cut off at the hip line.
+    flip turns the body to a back view (the fighter faces away). dx moves it forward/back,
+    dy down (crouch) and lift up (jump)."""
+    px = clean[("idle", 0)].copy()
+    px[72:100, :] = 0                       # pack legs from the hip line down
+    if flip:
+        px = px[:, ::-1].copy()
+    sx, sy = int(round(dx)), int(round(dy - lift))
+    if sx or sy:
+        rows = px[0:73].copy()
+        px[0:100] = 0
+        ys0, ys1 = max(0, sy), min(100, 73 + sy)
+        xs0, xs1 = max(0, sx), min(126, 126 + sx)
+        px[ys0:ys1, xs0:xs1] = rows[ys0 - sy:ys1 - sy, xs0 - sx:xs1 - sx]
+    return px
+
+
+def _pose(clean: dict, legs: list, dx: float = 0, dy: float = 0, lift: float = 0,
+          flip: bool = False) -> np.ndarray:
+    """One kick frame. legs: [(side, ankle target, bend, boot turn), ...] with side 'f' for the
+    front hip and 'b' for the back hip (in the flipped back view 'b' is the hip near the foe).
+    Ankle targets are in cell pixels as drawn, so a grounded foot stands at y GROUND_ANKLE."""
+    px = _kick_body(clean, dx, dy, lift, flip)
+    ox, oy = int(round(dx)), int(round(dy - lift))
+
+    def hip(side) -> tuple[float, float]:
+        if isinstance(side, tuple):            # explicit hip joint, in unshifted cell pixels
+            hx, hy = side
+        else:
+            hx, hy = HIP_F if side == "f" else HIP_B
+            if flip:
+                hx = 125 - hx
+        return (hx + ox, hy + oy)
+
+    for side, ankle, bend, boot in legs:
+        _leg(px, hip(side), ankle, bend, boot)
+    return px
+
+
+# Each kick has 5 frames: ready, strike, hit (key, frame 2), retract, recover.
+# Ankle targets are cell pixels; the rig keeps every leg at THIGH + SHIN or shorter.
+
+def kick_low_frames(clean: dict) -> list[np.ndarray]:
+    """LOW KICK: the front leg snaps out low in front, at shin height."""
+    s = ("b", (59, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [s, ("f", (84, 74), -1, 30)]),
+        _pose(clean, [s, ("f", (89, 75.5), -1, 15)], dx=-1),
+        _pose(clean, [s, ("f", (93, 76), -1, 5)], dx=-1),
+        _pose(clean, [s, ("f", (89, 76.5), -1, 10)], dx=-1),
+        _pose(clean, [s, ("f", (84, 76), -1, 25)]),
+    ]
+
+
+def kick_high_frames(clean: dict) -> list[np.ndarray]:
+    """HIGH KICK: the front leg swings up to head height, the body leans back to balance."""
+    s = ("b", (58, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [s, ("f", (84, 68), -1, 70)]),
+        _pose(clean, [s, ("f", (85, 60), -1, -55)], dx=-2),
+        _pose(clean, [s, ("f", (92, 54), -1, -50)], dx=-2),
+        _pose(clean, [s, ("f", (83, 60), -1, -25)], dx=-1),
+        _pose(clean, [s, ("f", (82, 72), -1, 60)]),
+    ]
+
+
+def kick_front_frames(clean: dict) -> list[np.ndarray]:
+    """FRONT KICK: a straight snap kick forward at waist height."""
+    s = ("b", (58.5, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [s, ("f", (83, 73), -1, 50)]),
+        _pose(clean, [s, ("f", (90, 69.5), -1, 5)], dx=-1),
+        _pose(clean, [s, ("f", (93, 68), -1, 0)], dx=-1),
+        _pose(clean, [s, ("f", (87, 71), -1, 25)], dx=-1),
+        _pose(clean, [s, ("f", (83, 76), -1, 40)]),
+    ]
+
+
+def kick_knee_frames(clean: dict) -> list[np.ndarray]:
+    """KNEE KICK: a quick close knee from the front leg, the boot tucked under."""
+    s = ("b", (59.5, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [s, ("f", (81, 74), -1, 80)]),
+        _pose(clean, [s, ("f", (85, 72), -1, 85)], dx=1),
+        _pose(clean, [s, ("f", (88, 72.5), -1, 90)], dx=1),
+        _pose(clean, [s, ("f", (84, 73.5), -1, 85)], dx=1),
+        _pose(clean, [s, ("f", (82, 76), -1, 70)]),
+    ]
+
+
+def kick_highknee_frames(clean: dict) -> list[np.ndarray]:
+    """HIGH KNEE KICK: the knee drives up to chest height, the boot tucked under."""
+    s = ("b", (60, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [s, ("f", (80, 73), -1, 85)]),
+        _pose(clean, [s, ("f", (82, 71), -1, 90)], dx=-1),
+        _pose(clean, [s, ("f", (85, 68), -1, 95)], dx=-1),
+        _pose(clean, [s, ("f", (82, 71.5), -1, 90)], dx=-1),
+        _pose(clean, [s, ("f", (81, 76), -1, 70)]),
+    ]
+
+
+def kick_sweep_frames(clean: dict) -> list[np.ndarray]:
+    """SWEEP KICK: a deep crouch, the front leg sweeps low along the ground in front."""
+    return [
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (84, 75.5), -1, 20)], dx=-1, dy=1),
+        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (90, 77.5), -1, 5)], dx=-2, dy=3),
+        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (96, 78), -1, 0)], dx=-2, dy=3),
+        _pose(clean, [("b", (58, GROUND_ANKLE), 1, 0), ("f", (90, 78), -1, 5)], dx=-1, dy=2),
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (84, 76.5), -1, 20)]),
+    ]
+
+
+def kick_back_frames(clean: dict) -> list[np.ndarray]:
+    """BACK KICK: the fighter turns away and drives the heel back at the foe."""
+    k, s = (77, 70), (57, 70)                    # kicking hip at the foe side, support hip behind it
+    sup = (s, (52, GROUND_ANKLE), 1, 0)
+    return [
+        _pose(clean, [sup, (k, (85, 73), -1, 120)], flip=True),
+        _pose(clean, [sup, (k, (91, 69), -1, 100)], dx=1, flip=True),
+        _pose(clean, [sup, (k, (95, 66), -1, 95)], dx=1, flip=True),
+        _pose(clean, [sup, (k, (89, 70), -1, 100)], dx=1, flip=True),
+        _pose(clean, [sup, (k, (84, 73), -1, 115)], flip=True),
+    ]
+
+
+def kick_frontjump_frames(clean: dict) -> list[np.ndarray]:
+    """FRONT JUMP KICK: a jump forward with the front leg extended in the air."""
+    return [
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)], dy=2),
+        _pose(clean, [("b", (64, 68), -1, 110), ("f", (84, 70), -1, 60)], lift=6),
+        _pose(clean, [("b", (65, 64), -1, 110), ("f", (95, 62), -1, -10)], dx=1, lift=10),
+        _pose(clean, [("b", (64, 69), -1, 110), ("f", (89, 69), -1, 15)], dx=1, lift=6),
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76.5), -1, 40)], dy=1),
+    ]
+
+
+def kick_shortjump_frames(clean: dict) -> list[np.ndarray]:
+    """SHORT JUMP KICK: a small hop with a quick snap kick forward."""
+    return [
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)], dy=1),
+        _pose(clean, [("b", (63, 70), -1, 105), ("f", (88, 70.5), -1, 30)], lift=4),
+        _pose(clean, [("b", (64, 70), -1, 105), ("f", (94, 70.5), -1, 5)], dx=1, lift=5),
+        _pose(clean, [("b", (63, 72), -1, 105), ("f", (88, 72.5), -1, 25)], dx=1, lift=3),
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 40)]),
+    ]
+
+
+def kick_spinjump_frames(clean: dict) -> list[np.ndarray]:
+    """SPINNING JUMP KICK: a jump with a half turn, the leg whips high across the front."""
+    return [
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 50)], dy=2),
+        _pose(clean, [("f", (43, 68), 1, 100), ("b", (76, 68), -1, 120)], lift=7, flip=True),
+        _pose(clean, [("f", (45, 67), 1, 100), ("b", (82, 58), -1, -25)], lift=10, flip=True),
+        _pose(clean, [("f", (44, 70), 1, 100), ("b", (77, 65), -1, 20)], lift=7, flip=True),
+        _pose(clean, [("b", (58.5, GROUND_ANKLE), 1, 0), ("f", (83, 76), -1, 50)]),
+    ]
 
 
 # ---------------------------------------------------------------------
@@ -686,12 +863,13 @@ def earth4_frames(clean: dict) -> list[np.ndarray]:
 # FIRE element
 # ---------------------------------------------------------------------
 
-# Fire element effect colours (flame, fireball, ember, smoke). New colours, not pack colours.
+# Fire element effect colours: blobby cartoon flames. Deep red-brown outline,
+# red-orange rim, orange body, amber light band, yellow core, white-hot glint,
+# loose square embers, and two greys for smoke. New colours, not fighter tones.
 FCOL = {
-    "k": (0x3A, 0x14, 0x10), "R": (0x86, 0x1C, 0x14), "r": (0xBE, 0x2A, 0x18),  # charred rim, deep red, red
-    "O": (0xE6, 0x48, 0x1A), "o": (0xFF, 0x70, 0x1C), "Y": (0xFF, 0x9A, 0x26),  # red-orange, orange, amber orange
-    "y": (0xFF, 0xC4, 0x40), "W": (0xFF, 0xE4, 0x88), "w": (0xFF, 0xFA, 0xDC),  # golden yellow, pale yellow, white-hot core
-    "S": (0xFF, 0x5A, 0x30), "s": (0x6A, 0x46, 0x40), "g": (0xA6, 0x84, 0x76),  # ember fleck, dark smoke, light smoke
+    "k": (0x5A, 0x1E, 0x16), "R": (0xC0, 0x38, 0x1C), "O": (0xF2, 0x78, 0x2C),
+    "Y": (0xFF, 0xAC, 0x38), "y": (0xFF, 0xDC, 0x5C), "w": (0xFF, 0xF6, 0xC0),
+    "S": (0xFF, 0x9C, 0x44), "s": (0x5C, 0x44, 0x40), "g": (0xA0, 0x88, 0x78),
 }
 
 # Pack colour -> fire tone, one entry per letter of COL. Same shading order: hair
@@ -729,118 +907,180 @@ def fire_recolour(px: np.ndarray) -> np.ndarray:
     return out
 
 
-def _fire_col(px: np.ndarray, x: int, y: int, heat: float, seed: int = 0) -> None:
-    """One fire pixel from a heat value: 0 dark rim, 1 white-hot core."""
-    h = heat + 0.14 * (_rand(x, y, seed + 21) - 0.5)
-    if h > 0.98:
-        ch = "w"
-    elif h > 0.90:
-        ch = "W"
-    elif h > 0.78:
-        ch = "y"
-    elif h > 0.66:
-        ch = "Y"
-    elif h > 0.54:
-        ch = "o"
-    elif h > 0.42:
-        ch = "O"
-    elif h > 0.30:
-        ch = "r"
-    elif h > 0.16:
-        ch = "R"
-    else:
-        ch = "k"
-    _put(px, x, y, ch, FCOL)
+def _fire_put(px: np.ndarray, x: int, y: int, ch: str) -> None:
+    if 0 <= y < px.shape[0] and 0 <= x < px.shape[1]:
+        r, g, b = FCOL[ch]
+        px[y, x] = (r, g, b, 255)
+
+
+def _fire_band(d: float, hot: float) -> str:
+    """Flame colour for a normalised radius d (0 centre .. 1 edge) and heat."""
+    if d > 0.86:
+        return "R"
+    if d > 0.64:
+        return "O"
+    if d > 0.42:
+        return "Y" if hot > 0.82 else "O"
+    if d > 0.18:
+        return "y" if hot > 0.72 else ("Y" if hot > 0.5 else "O")
+    return "w" if hot > 1.12 else ("y" if hot > 0.55 else "Y")
+
+
+def _lobe(px: np.ndarray, cx: float, cy: float, rx: float, ry: float, seed: int = 0,
+          hot: float = 1.0, outline: bool = True, y_lo: int | None = None) -> None:
+    """One round puff of flame: concentric hard bands (orange, amber, yellow core)
+    with a 1 px dark outline. y_lo cuts off rows above that line (for growing flames)."""
+    if rx < 0.8 or ry < 0.8:
+        return
+    ph = (seed % 97) * 0.37
+    inside = set()
+    for y in range(int(math.floor(cy - ry - 2)), int(math.ceil(cy + ry + 2))):
+        for x in range(int(math.floor(cx - rx - 2)), int(math.ceil(cx + rx + 2))):
+            u, v = (x - cx) / rx, (y - cy) / ry
+            ang = math.atan2(v, u)
+            lim = 1.0 + 0.10 * math.sin(3.0 * ang + ph)
+            if math.hypot(u, v) <= lim:
+                inside.add((x, y))
+    for (x, y) in inside:
+        if outline:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                n = (x + dx, y + dy)
+                if n not in inside and (y_lo is None or n[1] >= y_lo):
+                    _fire_put(px, n[0], n[1], "k")
+    for (x, y) in inside:
+        if y_lo is not None and y < y_lo:
+            continue
+        u, v = (x - cx) / rx, (y - cy) / ry
+        # the hot core sits low in the puff, like a flame seen from the side
+        d = math.hypot(u, (v + 0.22) / 1.12)
+        _fire_put(px, x, y, _fire_band(d, hot))
+    if rx >= 3.0 and outline and (y_lo is None or cy - ry * 0.35 >= y_lo):
+        _fire_put(px, int(round(cx - rx * 0.30)), int(round(cy - ry * 0.36)), "w")
 
 
 def flame(px: np.ndarray, cx: float, base_y: int, h: int, half_w: float,
-          seed: int = 0, sway: float = 0.0, clip_h: int | None = None) -> None:
-    """One flame tongue: wide base, wavy tapering tip, white-hot core, charred rim.
-    clip_h shows only the lowest clip_h px of the tongue, as if it is still growing."""
-    show = h if clip_h is None else max(1, min(h, clip_h))
-    for k in range(1, show + 1):
-        y = base_y - k + 1
-        t = (k - 1) / h                                # 0 base .. 1 tip
-        f = 1.0 - (k - 1) / show
-        xc = cx + sway * t ** 1.6 + 2.0 * (_rand(k // 3, 3, seed) - 0.5) * t
-        w = half_w * (f ** 0.62) + 0.6 * (_rand(k // 2, 1, seed) - 0.5)
-        if w < 0.5 and _rand(k, 5, seed) < 0.35:
-            continue                                   # tip breaks into flickers
-        xa, xb = int(round(xc - w)), int(round(xc + w))
-        for x in range(xa, xb + 1):
-            rel = abs(x - xc) / max(w, 0.5)
-            if rel >= 0.86 or (k == show and show == h):
-                _put(px, x, y, "k", FCOL)              # charred rim and tip
-                continue
-            inside = 1.0 - rel
-            heat = 0.10 + 0.95 * (inside ** 1.1) * (1.0 - 0.68 * t)
-            if k <= 3:
-                heat += 0.25 * (1 - (k - 1) / 3) * inside   # hottest at the base
-            _fire_col(px, x, y, heat, seed)
+          seed: int = 0, sway: float = 0.0, clip_h: int | None = None,
+          curl: float = 0.0) -> None:
+    """One cartoon flame: stacked round puffs, widest at the base, tapering to a
+    small tip puff that leans with sway/curl. clip_h shows only the lowest part."""
+    y_lo = None if clip_h is None else int(base_y - max(1, min(h, clip_h)) + 1)
+    if h < 8:
+        _lobe(px, cx + sway * 0.3, base_y - h * 0.46, half_w * 0.92, h * 0.52 + 0.6, seed, 1.0,
+              True, y_lo)
+        return
+    _lobe(px, cx + sway * 0.15, base_y - h * 0.30, half_w, h * 0.32 + 0.6, seed, 1.0, True, y_lo)
+    _lobe(px, cx + sway * 0.55 + curl * 0.25, base_y - h * 0.62, half_w * 0.72, h * 0.27 + 0.6,
+          seed + 7, 1.02, True, y_lo)
+    _lobe(px, cx + sway * 0.95 + curl * 0.65, base_y - h * 0.88, half_w * 0.46, h * 0.20 + 0.6,
+          seed + 13, 1.06, True, y_lo)
+    _lobe(px, cx + sway * 1.25 + curl * 1.10, base_y - h * 1.08, half_w * 0.27, half_w * 0.30,
+          seed + 19, 1.10, True, y_lo)
 
 
 def flame_wall(px: np.ndarray, x0: float, x1: float, base_y: int, h: int,
                seed: int = 0, frac: float = 1.0) -> None:
-    """Row of flame tongues across x0..x1: shorter back tongues, taller front tongues."""
+    """Curtain of fire across x0..x1: a low bed of puffs joins the base, with shorter
+    back flames and taller front flames, tallest near the middle. frac < 1 shows
+    only the lowest part, as the wall rises."""
     span = x1 - x0
-    n = max(3, int(span // 5))
-    for i in range(n):                                 # back row
-        cx = x0 + span * (i + 0.5) / n + 2.0 * (_rand(i, 2, seed) - 0.5)
-        hh = max(2, int(round(h * (0.50 + 0.25 * _rand(i, 1, seed)))))
-        clip = None if frac >= 1 else max(1, int(round(hh * frac)))
-        flame(px, cx, base_y, hh, 5.5, seed=seed + i * 7,
-              sway=4.0 * (_rand(i, 4, seed) - 0.5), clip_h=clip)
-    for i in range(n - 1):                             # front row, taller
-        cx = x0 + span * (i + 1.0) / n + 2.0 * (_rand(i, 6, seed) - 0.5)
-        hh = max(2, int(round(h * (0.72 + 0.28 * _rand(i + 20, 1, seed)))))
-        clip = None if frac >= 1 else max(1, int(round(hh * frac)))
-        flame(px, cx, base_y, hh, 7.0, seed=seed + i * 11 + 50,
-              sway=5.0 * (_rand(i + 20, 4, seed) - 0.5), clip_h=clip)
+    n = max(3, int(span // 10))
+    bed_h = max(5, int(round(h * 0.34)))
+    step = 4.5
+    count = int(span // step) + 1
+    for i in range(count):
+        bx = x0 + i * step + 0.8
+        hh = bed_h * (0.82 + 0.30 * _rand(i, 13, seed))
+        clip = None if frac >= 1 else max(2, int(round(hh * min(1.0, frac * 1.5))))
+        _lobe(px, bx, base_y - hh * 0.46 * (min(1.0, 0.55 + 0.45 * frac)), 4.4,
+              hh * 0.50 * min(1.0, 0.55 + 0.45 * frac) + 0.5, seed + i * 5, 1.0, True,
+              None if clip is None else base_y - clip + 1)
+    for i in range(n):
+        cx = x0 + span * (i + 0.5) / n + 1.6 * (_rand(i, 2, seed) - 0.5)
+        peak = 1.0 - abs((i + 0.5) / n - 0.5) * 0.9
+        hh = max(6, int(round(h * (0.56 + 0.26 * peak + 0.14 * _rand(i, 1, seed)))))
+        clip = None if frac >= 1 else max(2, int(round(hh * frac)))
+        flame(px, cx, base_y, hh, 5.6, seed=seed + i * 7,
+              sway=2.4 * (_rand(i, 4, seed) - 0.5), curl=2.4 * (_rand(i, 8, seed) - 0.5), clip_h=clip)
+    for i in range(n - 1):
+        cx = x0 + span * (i + 1.0) / n + 1.6 * (_rand(i, 6, seed) - 0.5)
+        peak = 1.0 - abs((i + 1.0) / n - 0.5) * 1.0
+        hh = max(7, int(round(h * (0.74 + 0.30 * max(0.0, peak) * (0.7 + 0.3 * _rand(i + 20, 1, seed))))))
+        clip = None if frac >= 1 else max(2, int(round(hh * frac)))
+        flame(px, cx, base_y, hh, 6.8, seed=seed + i * 11 + 50,
+              sway=2.8 * (_rand(i + 20, 4, seed) - 0.5), curl=2.8 * (_rand(i + 20, 8, seed) - 0.5),
+              clip_h=clip)
 
 
-def _fire_blob(px: np.ndarray, cx: float, cy: float, rx: float, ry: float,
-               seed: int = 0, gain: float = 1.0, rim: str | None = "k") -> None:
-    """Small oval of fire with a rim; gain scales the heat."""
-    for y in range(int(cy - ry - 2), int(cy + ry + 3)):
-        for x in range(int(cx - rx - 2), int(cx + rx + 3)):
-            u, v = (x - cx) / max(rx, 0.6), (y - cy) / max(ry, 0.6)
-            j = 0.18 * (_rand(x * 2, y * 2, seed) - 0.5)
-            d = (u * u + v * v) ** 0.5
-            if d > 1.0 + j:
-                continue
-            if d > 0.80 + j:
-                if rim:
-                    _put(px, x, y, rim, FCOL)
-            else:
-                _fire_col(px, x, y, (0.18 + 0.95 * (1.0 - d) ** 1.1) * gain, seed)
+def fire_column(px: np.ndarray, cx: float, base_y: int, h: int, w_base: float, w_top: float,
+                seed: int = 0, frac: float = 1.0, twist: float = 1.0) -> None:
+    """Twisting pillar of fire: a wide base of puffs that narrows and snakes up,
+    with side puffs and a round head puff. frac < 1 shows only the lowest part."""
+    show = h if frac >= 1 else max(1, int(round(h * frac)))
+    y_lo = None if frac >= 1 else int(base_y - show + 1)
+    m = 6
+    for i in range(m):
+        t = i / (m - 1.0)
+        k = 1 if frac >= 1 else max(0.2, min(1.0, frac))
+        tt = t * (0.30 + 0.70 * k)
+        cy = base_y - h * (0.10 + 0.86 * tt)
+        xc = cx + twist * 4.2 * math.sin(tt * 4.4 + 0.5 + (seed % 7) * 0.09) * (0.25 + 0.75 * tt)
+        rx = (w_base + (w_top - w_base) * tt) * (1.0 - 0.18 * max(0.0, tt - 0.72) / 0.28)
+        ry = max(4.2, h * 0.135) * (1.0 - 0.25 * tt)
+        _lobe(px, xc, cy, rx, ry, seed + i * 9, 0.94 + 0.10 * tt, True, y_lo)
+    # side puffs near the base and a couple of loose puffs up the column
+    for i, (fx_, fy_, rr) in enumerate(((0.62, 0.16, 0.52), (-0.60, 0.20, 0.50), (0.70, 0.44, 0.42),
+                                        (-0.66, 0.50, 0.40))):
+        cy = base_y - h * fy_
+        if frac < 1 and cy < base_y - show + 3:
+            continue
+        _lobe(px, cx + fx_ * w_base, cy, w_base * rr, w_base * rr * 0.92, seed + 60 + i * 5,
+              0.86, True, y_lo)
+    if frac >= 1:
+        xc = cx + twist * 4.2 * math.sin(1.0 * 4.4 + 0.5 + (seed % 7) * 0.09)
+        _lobe(px, xc, base_y - h * 1.01, w_top * 1.15, w_top * 1.15, seed + 77, 1.12, True)
 
 
 def fireball(px: np.ndarray, cx: float, cy: float, r: float, seed: int = 0,
              tail: int = 0) -> None:
-    """Round fireball with a white-hot head; tail>0 adds a shrinking flame trail behind (left)."""
+    """Round cartoon fireball: one big puff with a small hot cap, a trail of shrinking
+    puffs behind it (left), and loose square embers ahead."""
     for i in range(tail, 0, -1):
-        f = i / (tail + 0.8)                           # 1 far end .. 0 at the head
-        tr = r * 0.80 * (1.0 - f) + 0.8
-        tx = cx - r * 0.5 - i * 0.9
-        ty = cy + 3.0 * (_rand(i // 2, 3, seed) - 0.5) * f
-        _fire_blob(px, tx, ty, tr, tr * 0.9, seed + i * 13, gain=0.92 - 0.45 * f,
-                   rim="k" if f < 0.25 else ("O" if f < 0.5 else "r"))
-    _fire_blob(px, cx, cy, r, r, seed, gain=1.12, rim="k")
-    for i in range(2):                                 # stray embers ahead of the head
-        sx = cx + r + 1 + 2 * i + int(2 * _rand(i, 7, seed))
-        sy = cy + int(round((_rand(i, 9, seed) - 0.5) * r * 1.3))
-        _put(px, sx, sy, "W" if i == 0 else "y", FCOL)
+        f = i / (tail + 0.8)
+        tr = r * (0.86 - 0.56 * f) + 0.6
+        tx = cx - r * 0.70 - i * 1.5
+        ty = cy + 2.2 * (_rand(i // 2, 3, seed) - 0.5) * f
+        _lobe(px, tx, ty, tr, tr * 0.92, seed + i * 13, 0.80, True)
+    _lobe(px, cx, cy, r, r * 0.96, seed, 1.0, True)
+    if r >= 3.4:
+        _lobe(px, cx - r * 0.30, cy - r * 0.34, r * 0.44, r * 0.40, seed + 5, 1.14, False)
+    for i in range(3 if r >= 5 else 2):
+        ex = cx + r + 1.5 + 2.2 * i + 1.5 * _rand(i, 7, seed)
+        ey = cy + (_rand(i, 9, seed) - 0.5) * r * 1.5
+        _ember(px, ex, ey, big=(i == 0 and r >= 6))
+
+
+def _ember(px: np.ndarray, x: float, y: float, big: bool = False) -> None:
+    """Loose square ember: a 2x2 (or 3x3) block of orange with a yellow top pixel."""
+    xi, yi = int(round(x)), int(round(y))
+    if big:
+        for dy in range(3):
+            for dx in range(3):
+                if (dx, dy) in ((0, 0), (2, 0), (0, 2), (2, 2)):
+                    continue
+                _fire_put(px, xi + dx, yi + dy, "S" if dy else "y")
+        _fire_put(px, xi + 1, yi, "w")
+    else:
+        _fire_put(px, xi, yi, "y")
+        _fire_put(px, xi + 1, yi, "S")
+        _fire_put(px, xi, yi + 1, "S")
+        _fire_put(px, xi + 1, yi + 1, "R")
 
 
 def spark(px: np.ndarray, x: float, y: float, seed: int = 0, big: bool = False) -> None:
-    """Ember fleck: hot pixel with a short warm tail to the lower left."""
-    x, y = int(round(x)), int(round(y))
-    _put(px, x, y, "w" if big else "W", FCOL)
-    _put(px, x + 1, y, "y", FCOL)
-    _put(px, x - 1, y + 1, "S", FCOL)                 # glowing ember fleck
-    if big:
-        _put(px, x, y + 1, "y", FCOL)
-        _put(px, x - 2, y + 2, "r", FCOL)
+    """Ember fleck thrown off a flame: a small orange block with a yellow top."""
+    jx = 1.4 * (_rand(int(round(x)), int(round(y)), seed) - 0.5)
+    jy = 1.6 * (_rand(int(round(x)), int(round(y)), seed + 3) - 0.5)
+    _ember(px, x + jx, y + jy, big)
 
 
 def smoke(px: np.ndarray, cx: float, cy: float, rx: float, ry: float, seed: int = 0) -> None:
@@ -858,60 +1098,79 @@ def smoke(px: np.ndarray, cx: float, cy: float, rx: float, ry: float, seed: int 
                 continue
             if _rand(x, y, seed + 5) < 0.12:
                 continue
-            _put(px, x, y, "g" if y < cy else "s", FCOL)
+            _fire_put(px, x, y, "g" if y < cy else "s")
+
+
+def _fire_band_arc(t: float, rel: float) -> str:
+    """Arc colour: t 0 tail .. 1 head, rel -1..1 across the stroke (0 centre)."""
+    heat = (1.0 - abs(rel)) * (0.52 + 0.58 * t) + 0.10 * t
+    if heat > 0.98:
+        return "w"
+    if heat > 0.80:
+        return "y"
+    if heat > 0.60:
+        return "Y"
+    if heat > 0.36:
+        return "O"
+    return "R"
 
 
 def fire_arc(px: np.ndarray, cx: float, cy: float, radius: float, a0: float, a1: float,
              half_t: float, seed: int = 0) -> None:
-    """Crescent of fire around (cx, cy) from angle a0 to a1 (degrees, y up).
-    The head at a1 is thick and white-hot; the tail at a0 thins and cools."""
-    import math
-    for y in range(int(cy - radius - half_t - 4), int(cy + 4)):
-        for x in range(int(cx - radius - half_t - 4), int(cx + radius + half_t + 5)):
+    """Crescent slash of fire around (cx, cy) from angle a0 to a1 (degrees, y up):
+    a thick bubbly trail that is thinnest at the tail and ends in a round head puff."""
+    for y in range(int(cy - radius - half_t - 6), int(cy + 6)):
+        for x in range(int(cx - radius - half_t - 6), int(cx + radius + half_t + 7)):
             dx, dy = x - cx, cy - y
             d = math.hypot(dx, dy)
             a = math.degrees(math.atan2(dy, dx))
             if not min(a0, a1) <= a <= max(a0, a1):
                 continue
-            t = (a - a0) / (a1 - a0)                   # 0 tail .. 1 head
-            lick = half_t * (0.45 + 0.70 * t) + 2.5 * (_rand(int(a * 0.7), seed, 3) - 0.5)
+            t = (a - a0) / (a1 - a0)              # 0 tail .. 1 head
+            w = half_t * (0.38 + 0.78 * t) * (1.0 + 0.20 * math.sin(a * 0.42 + seed * 0.7))
             off = d - radius
-            if abs(off) > lick:
+            if abs(off) > w + 0.4:
                 continue
-            if abs(off) > lick - 1.0 or t < 0.04:
-                _put(px, x, y, "R" if t < 0.3 else "k", FCOL)
-                continue
-            inside = 1.0 - abs(off) / lick
-            _fire_col(px, x, y, 0.10 + inside * (0.35 + 0.72 * t), seed)
+            rel = off / max(w, 0.5)
+            _fire_put(px, x, y, _fire_band_arc(t, rel))
+    # round puffs riding the head of the slash
+    for k, (t, rr) in enumerate(((0.72, 0.55), (0.90, 0.75), (1.0, 0.95))):
+        a = math.radians(a0 + (a1 - a0) * t)
+        rr_ = half_t * rr
+        _lobe(px, cx + radius * math.cos(a), cy - radius * math.sin(a), rr_, rr_, seed + 31 + k * 7,
+              1.08, True)
 
 
 def fire1_frames(clean: dict) -> list[np.ndarray]:
-    """FIRE 1 FIREBALL: dash lunge; a flame grows on the front fist and shoots forward."""
+    """FIRE 1 FIREBALL: dash lunge; a flame kindles on the front fist and bursts off it.
+    No ball is drawn ahead in these frames: the game draws the flying fireball itself,
+    so the sprite only shows the flame at the fist (no second fireball on screen)."""
     out = []
-    px = clean[("attack3", 0)].copy()                  # f0: flame kindles on the fist
-    fireball(px, 85, 60, 3.0, seed=111)
-    for sx, sy in ((91, 55), (88, 66)):
+    px = clean[("attack3", 0)].copy()                  # f0: an ember kindles on the fist
+    fireball(px, 85, 60, 3.2, seed=111)
+    for sx, sy in ((93, 54), (92, 68)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
-    px = clean[("attack3", 1)].copy()                  # f1: flame swells, first trail
-    fireball(px, 83, 60, 5.0, seed=112, tail=4)
-    for sx, sy in ((91, 54), (93, 64), (86, 70)):
-        spark(px, sx, sy, seed=sx, big=(sx == 91))
+    px = clean[("attack3", 1)].copy()                  # f1: the flame swells on the fist
+    fireball(px, 85, 60, 5.2, seed=112)
+    for sx, sy in ((94, 52), (95, 66), (89, 70)):   # loose embers
+        spark(px, sx, sy, seed=sx, big=(sx == 94))
     out.append(px)
-    px = clean[("attack3", 2)].copy()                  # f2: the fireball leaves the fist (key)
-    fireball(px, 89, 60, 8.0, seed=113, tail=8)
-    for sx, sy in ((101, 51), (102, 66), (96, 73), (104, 58)):
-        spark(px, sx, sy, seed=sx, big=(sx == 101))
+    px = clean[("attack3", 2)].copy()                  # f2: the flame bursts forward off the fist (key)
+    fireball(px, 88, 60, 7.0, seed=113)
+    flame(px, 82, 70, 13, 3.6, seed=118, sway=-1.0, curl=-1.0)
+    for sx, sy in ((99, 51), (100, 68), (95, 74), (102, 59)):
+        spark(px, sx, sy, seed=sx, big=(sx == 99))
     out.append(px)
-    px = clean[("attack3", 3)].copy()                  # f3: fireball flies, embers at the fist
-    fireball(px, 104, 58, 6.5, seed=114, tail=11)
-    flame(px, 84, 63, 8, 3.5, seed=115, sway=1.0)
-    for sx, sy in ((113, 46), (114, 68), (95, 48)):
+    px = clean[("attack3", 3)].copy()                  # f3: the flame shrinks, embers scatter ahead
+    fireball(px, 86, 61, 4.8, seed=114)
+    flame(px, 81, 69, 10, 3.0, seed=119, sway=-1.0, curl=-1.0)
+    for sx, sy in ((98, 53), (102, 64), (95, 73)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
-    px = clean[("attack3", 2)].copy()                  # f4: fireball fades far ahead
-    fireball(px, 112, 56, 4.0, seed=116, tail=8)
-    for sx, sy in ((104, 50), (108, 68), (119, 62)):
+    px = clean[("attack3", 2)].copy()                  # f4: only a small flame at the fist and embers
+    flame(px, 84, 67, 8, 3.0, seed=116, sway=1.0)
+    for sx, sy in ((93, 55), (97, 66), (89, 72)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     return out
@@ -923,94 +1182,94 @@ def fire2_frames(clean: dict) -> list[np.ndarray]:
     a_pose, b_pose = guard[0], guard[1]
     ground = 82
     out = []
-    px = a_pose.copy()                                 # f0: first tongues rise
+    px = a_pose.copy()                                 # f0: first puffs rise
     flame_wall(px, 90, 114, ground, 24, seed=131, frac=0.55)
-    for sx, sy in ((92, 56), (104, 50), (110, 61)):
+    for sx, sy in ((93, 58), (104, 55), (111, 64)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = b_pose.copy()                                 # f1: full wall blazes (key)
-    flame_wall(px, 90, 113, ground, 48, seed=132)
-    for sx, sy in ((89, 28), (101, 22), (112, 32), (96, 42), (108, 44)):
-        spark(px, sx, sy, seed=sx, big=(sx == 101))
+    flame_wall(px, 89, 114, ground, 44, seed=132)
+    for sx, sy in ((88, 35), (102, 28), (113, 37), (95, 48), (108, 52)):
+        spark(px, sx, sy, seed=sx, big=(sx == 102))
     out.append(px)
     px = b_pose.copy()                                 # f2: wall flickers and sways
-    flame_wall(px, 88, 115, ground, 50, seed=133)
-    for sx, sy in ((88, 34), (99, 24), (110, 28), (116, 46), (93, 19)):
+    flame_wall(px, 87, 116, ground, 46, seed=133)
+    for sx, sy in ((86, 41), (99, 31), (111, 34), (117, 53), (92, 24)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = a_pose.copy()                                 # f3: wall sinks to low flames and embers
     flame_wall(px, 90, 112, ground, 22, seed=134, frac=0.5)
-    for sx, sy in ((95, 57), (106, 52), (111, 64)):
+    for sx, sy in ((95, 60), (106, 56), (111, 65)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     return out
 
 
 def fire3_frames(clean: dict) -> list[np.ndarray]:
-    """FIRE 3 FIRE PILLAR: a low crouch calls a pillar of fire up from the ground in front."""
+    """FIRE 3 FIRE PILLAR: a low crouch calls a twisting pillar of fire up from the ground in front."""
     gather, lift, slam = clean[("attack2", 2)], clean[("attack2", 1)], clean[("attack2", 0)]
     ground = 82
     out = []
-    px = gather.copy()                                 # f0: ground glows, first tongues
-    for i, (tx, hh, hw) in enumerate(((95, 9, 3.5), (101, 13, 4.5), (107, 8, 3.0))):
+    px = gather.copy()                                 # f0: ground glows, first puffs
+    for i, (tx, hh, hw) in enumerate(((95, 10, 4.0), (101, 15, 5.0), (107, 9, 3.5))):
         flame(px, tx, ground, hh, hw, seed=141 + i * 7, sway=1.0)
-    for sx, sy in ((92, 70), (99, 63), (104, 68), (111, 72)):
+    for sx, sy in ((92, 71), (99, 64), (104, 69), (111, 73)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = lift.copy()                                   # f1: pillar pushes halfway up
-    flame(px, 101, ground, 54, 9.0, seed=151, clip_h=26)
-    flame(px, 95, ground, 30, 6.0, seed=152, clip_h=15)
-    flame(px, 108, ground, 34, 6.0, seed=153, clip_h=18)
-    for sx, sy in ((89, 62), (101, 50), (113, 58), (97, 43)):
+    fire_column(px, 101, ground, 54, 12.0, 4.6, seed=151, frac=0.5)
+    flame(px, 91, ground, 20, 5.4, seed=152, sway=-1.5, clip_h=12)
+    flame(px, 111, ground, 22, 5.4, seed=153, sway=1.5, clip_h=13)
+    for sx, sy in ((89, 63), (101, 50), (113, 59), (98, 44)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = slam.copy()                                   # f2: full pillar erupts (key)
-    flame(px, 101, ground, 54, 9.0, seed=151)
-    flame(px, 94, ground, 30, 6.5, seed=152)
-    flame(px, 108, ground, 36, 6.5, seed=153)
-    flame(px, 89, ground, 16, 5.0, seed=154, sway=-2.0)
-    flame(px, 114, ground, 18, 5.0, seed=155, sway=2.0)
-    for sx, sy in ((88, 46), (101, 22), (113, 38), (96, 29), (107, 31), (118, 54)):
+    fire_column(px, 101, ground, 54, 13.0, 5.2, seed=151)
+    flame(px, 90, ground, 26, 6.0, seed=152, sway=-2.0, curl=-2.0)
+    flame(px, 112, ground, 30, 6.0, seed=153, sway=2.0, curl=2.0)
+    flame(px, 86, ground, 14, 4.2, seed=154, sway=-2.0)
+    flame(px, 117, ground, 16, 4.2, seed=155, sway=2.0)
+    for sx, sy in ((88, 47), (101, 22), (113, 39), (96, 31), (107, 33), (119, 55)):
         spark(px, sx, sy, seed=sx, big=(sx == 101))
     out.append(px)
-    px = slam.copy()                                   # f3: pillar roars, top sways
-    flame(px, 100, ground, 57, 9.0, seed=161, sway=-2.0)
-    flame(px, 93, ground, 32, 6.5, seed=162, sway=2.0)
-    flame(px, 107, ground, 33, 6.5, seed=163, sway=-1.0)
-    flame(px, 112, ground, 20, 5.0, seed=164, sway=3.0)
-    for sx, sy in ((91, 32), (99, 20), (111, 26), (103, 38), (120, 48)):
+    px = slam.copy()                                   # f3: pillar roars, top sways the other way
+    fire_column(px, 100, ground, 57, 13.0, 5.2, seed=161, twist=-1.0)
+    flame(px, 90, ground, 24, 6.0, seed=162, sway=2.0, curl=2.0)
+    flame(px, 111, ground, 30, 6.0, seed=163, sway=-2.0, curl=-2.0)
+    flame(px, 115, ground, 16, 4.2, seed=164, sway=3.0)
+    for sx, sy in ((91, 33), (99, 21), (111, 28), (103, 40), (121, 49)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = lift.copy()                                   # f4: pillar sinks, embers rise
-    flame(px, 101, ground, 54, 9.0, seed=151, clip_h=18)
-    flame(px, 95, ground, 30, 6.0, seed=152, clip_h=10)
-    flame(px, 108, ground, 34, 6.0, seed=153, clip_h=12)
-    for sx, sy in ((92, 60), (101, 52), (110, 58)):
+    fire_column(px, 101, ground, 54, 12.0, 4.6, seed=151, frac=0.34)
+    flame(px, 91, ground, 18, 5.2, seed=152, sway=-1.5, clip_h=9)
+    flame(px, 111, ground, 20, 5.2, seed=153, sway=1.5, clip_h=10)
+    for sx, sy in ((92, 61), (101, 53), (110, 59)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     return out
 
 
 def fire4_frames(clean: dict) -> list[np.ndarray]:
-    """FIRE 4 BLAZE FIST: the raised fist ignites and the high strike sweeps a crescent of fire."""
+    """FIRE 4 BLAZE FIST: the cocked fist ignites and the high strike sweeps a crescent of fire."""
     out = []
-    px = clean[("attack1", 0)].copy()                  # f0: the raised fist starts to glow
-    flame(px, 46, 48, 10, 4.0, seed=171)
-    for sx, sy in ((42, 34), (50, 32), (54, 40)):
+    px = clean[("attack1", 0)].copy()                  # f0: the fist starts to glow
+    flame(px, 48, 50, 10, 3.8, seed=171)
+    for sx, sy in ((43, 37), (50, 33), (55, 39)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
-    px = clean[("attack1", 1)].copy()                  # f1: flame wraps the fist
-    flame(px, 45, 46, 17, 5.0, seed=172)
-    for sx, sy in ((40, 28), (51, 26), (56, 36), (43, 22)):
+    px = clean[("attack1", 1)].copy()                  # f1: flame wraps the cocked fist
+    flame(px, 46, 49, 15, 4.8, seed=172)
+    for sx, sy in ((41, 34), (50, 28), (56, 35), (43, 25)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
     px = clean[("attack1", 2)].copy()                  # f2: the strike sweeps a fire crescent (key)
-    fire_arc(px, 60, 56, 33, 143, 14, 5.0, seed=173)
-    for sx, sy in ((92, 48), (98, 38), (84, 26), (70, 18)):
-        spark(px, sx, sy, seed=sx, big=(sx == 92))
+    fire_arc(px, 60, 56, 33, 143, 14, 5.6, seed=173)
+    for sx, sy in ((91, 49), (98, 39), (84, 27), (70, 19)):
+        spark(px, sx, sy, seed=sx, big=(sx == 91))
     out.append(px)
     px = clean[("attack1", 3)].copy()                  # f3: crescent thins and breaks up
-    fire_arc(px, 60, 56, 33, 118, 26, 3.0, seed=174)
+    fire_arc(px, 60, 56, 33, 118, 26, 3.6, seed=174)
     for sx, sy in ((88, 50), (96, 42), (78, 28), (62, 20), (102, 54)):
         spark(px, sx, sy, seed=sx)
     out.append(px)
@@ -1808,7 +2067,16 @@ PALETTES = {"earth": (EARTH_COL, ECOL), "fire": (FIRE_COL, FCOL), "water": (WATE
 BUILDERS = {
     "win": win_frames,
     "block": block_frames,
-    "kick": kick_frames,
+    "kick_high": kick_high_frames,
+    "kick_front": kick_front_frames,
+    "kick_back": kick_back_frames,
+    "kick_sweep": kick_sweep_frames,
+    "kick_spinjump": kick_spinjump_frames,
+    "kick_frontjump": kick_frontjump_frames,
+    "kick_low": kick_low_frames,
+    "kick_highknee": kick_highknee_frames,
+    "kick_knee": kick_knee_frames,
+    "kick_shortjump": kick_shortjump_frames,
     "earth1": earth1_frames,
     "earth2": earth2_frames,
     "earth3": earth3_frames,

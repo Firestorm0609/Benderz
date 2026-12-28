@@ -128,7 +128,7 @@ def build_variant(name: str) -> None:
                 raise SystemExit(f"{a['tag']}: builder made {len(frames_px)} frames, expected {a['frames']}")
             # Element moves draw on top of a clean pack frame, so the figure cannot break
             # apart; their chips, dust and sparks may float free as separate pieces.
-            if a["builder"] in ("win", "block"):
+            if a["builder"] in ("win", "block") or a["builder"].startswith("kick_"):
                 for i, fr in enumerate(frames_px):
                     parts = figure_parts(fr)
                     if parts != 1:

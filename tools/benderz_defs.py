@@ -79,7 +79,17 @@ ANIMS = [
     {"id": "jump_down", "file": "Going Down.png", "tag": "GOING DOWN", "note": "JUMP FALL",    "key": 1,  "color": (120, 200, 120)},
     {"id": "death",     "file": "Death.png",      "tag": "DEATH",      "note": "KNOCK OUT",    "key": 10, "color": (150, 160, 190)},
     {"id": "win",       "builder": "win",          "tag": "WIN",        "note": "VICTORY",      "key": 0,  "frames": 4, "color": (255, 224, 130)},
-    {"id": "kick",      "builder": "kick",         "tag": "KICK",       "note": "LOW KICK",     "key": 2,  "frames": 5, "color": (236, 110, 120)},
+    # Ten kicks, drawn new with one small leg rig (tools/benderz_extra.py).
+    {"id": "kick_high",      "builder": "kick_high",      "tag": "HIGH KICK",       "note": "HIGH KICK",       "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_front",     "builder": "kick_front",     "tag": "FRONT KICK",      "note": "FRONT KICK",      "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_back",      "builder": "kick_back",      "tag": "BACK KICK",       "note": "BACK KICK",       "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_sweep",     "builder": "kick_sweep",     "tag": "SWEEP KICK",      "note": "SWEEP KICK",      "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_spinjump",  "builder": "kick_spinjump",  "tag": "SPIN JUMP KICK",  "note": "SPIN JUMP KICK",  "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_frontjump", "builder": "kick_frontjump", "tag": "FRONT JUMP KICK", "note": "FRONT JUMP KICK", "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_low",       "builder": "kick_low",       "tag": "LOW KICK",        "note": "LOW KICK",        "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_highknee",  "builder": "kick_highknee",  "tag": "HIGH KNEE KICK",  "note": "HIGH KNEE KICK",  "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_knee",      "builder": "kick_knee",      "tag": "KNEE KICK",       "note": "KNEE KICK",       "key": 2, "frames": 5, "color": (236, 110, 120)},
+    {"id": "kick_shortjump", "builder": "kick_shortjump", "tag": "SHORT JUMP KICK", "note": "SHORT JUMP KICK", "key": 2, "frames": 5, "color": (236, 110, 120)},
 ]
 
 # Earth element: four new moves drawn on top of the base set (tools/benderz_extra.py).
@@ -126,7 +136,7 @@ PAL_COLS, PAL_ROW_H = 23, 20
 BASE_NOTES = [
     "BASE FIGHTER ONLY - UNARMED, NO ELEMENTS YET.",
     "SWORD, HANDLE AND SWING ARCS REMOVED FROM THE PACK FRAMES. WEAPONS COME LATER AS A CHOICE.",
-    "BLOCK, WIN AND KICK: NEW FRAMES DRAWN IN THE PACK STYLE WITH THE PACK PALETTE.",
+    "BLOCK, WIN AND TEN KICKS: NEW FRAMES DRAWN IN THE PACK STYLE WITH THE PACK PALETTE.",
 ]
 EARTH_NOTES = [
     "EARTH FIGHTER: THE BASE FRAMES RECOLOURED TO EARTH TONES (CLAY SKIN, MOSS GREEN, STONE GREY).",
